@@ -1,0 +1,77 @@
+// Run with node design/ledger.test.cjs. Uses synthetic inputs only.
+const fs = require('node:fs')
+const vm = require('node:vm')
+const assert = require('node:assert/strict')
+const path = require('node:path')
+const file = name => fs.readFileSync(path.join(__dirname,name),'utf8')
+const html = file('index.html')
+const nodes = new Map()
+function element(key){
+  if(!nodes.has(key))nodes.set(key,{showModal(){},close(){}})
+  return nodes.get(key)
+}
+const storage=new Map()
+const context=vm.createContext({
+  assert, document:{getElementById:element,querySelector:element},
+  localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}
+})
+vm.runInContext(`
+const days=[], months=[], rows=[]
+for(let m=0;m<12;m++){
+ const n=new Date(2027,m+1,0).getDate(),hours=n*24
+ months.push([m+1,10*hours,10*hours,5*hours,0,0,5*hours,2*hours,2*hours,3*hours,days.length,n])
+ rows.push([10*hours,10*hours,5*hours,.2,0,0,0,0])
+ for(let j=0;j<n;j++)days.push([5,10,2,3,1,10].map(n=>Array(24).fill(n)))
+}
+`,context)
+vm.runInContext(file('ledger.js'),context)
+vm.runInContext(html.split('<script>')[1].split('</script>')[0],context)
+vm.runInContext(`
+const initial=JSON.stringify({days,months})
+const entry={month:0,start:1,end:31,kind:kinds[0],code:'A',side:'买入',raw:Array(24).fill(31).join(' '),contract:'',cancelled:false}
+storeBatches([entry])
+previewMode=2;go(6)
+previewPosting(0)
+el('commitPosting').onclick()
+assert(!batchList[0].posted)
+el('verified').checked=true
+el('commitPosting').onclick()
+assert.equal(days[0][0][0],6)
+assert.equal(days[30][3][23],2)
+assert.equal(days[31][0][0],5)
+assert.equal(months[0][8],744)
+assert.throws(()=>postingChange(0,false,''))
+readBatches()
+installLedger(buildLedger(reference,batchList))
+assert.equal(days[0][0][0],6)
+const posted=batchList[0]
+assert.throws(()=>buildLedger(reference,[posted,posted]))
+const mech={...posted,kind:'机制综合电量',side:'计入',raw:'744',code:'B'}
+const intra={...posted,kind:'月内滚动撮合',code:'C',start:2,end:2,raw:Array(24).fill(1).join(' ')}
+const transfer={...intra,kind:'月度合同转让',side:'转出',contract:'X',code:'D'}
+const green={...intra,kind:'绿色电力',code:'E'}
+assert.throws(()=>buildLedger(reference,[green]))
+assert.throws(()=>buildLedger(reference,[mech,{...mech,code:'F'}]))
+const next=buildLedger(reference,[posted,intra,mech,transfer,{...green,period:'年度'}])
+assert.equal(next.daily[0][2][0],1)
+assert.equal(next.daily[1][0][12],7)
+assert.equal(next.monthly[0][3],744*6+24)
+assert.equal(next.monthly[0][8],744*2)
+assert.equal(next.monthly[0][9],744*3-24)
+assert.equal(next.eligible[0],744*6)
+installLedger(next)
+for(let v=0;v<7;v++)go(v,0,0)
+previewMode=false;go(6)
+assert.equal(el('sheet').innerHTML.split('一致').length-1,12)
+installLedger(buildLedger(reference,batchList))
+previewPosting(0)
+el('verified').checked=true
+el('commitPosting').onclick()
+assert.equal(batchList[0].history.length,2)
+assert.equal(JSON.stringify({days,months}),initial)
+assert.throws(()=>postingChange(0,true,''))
+localStorage.setItem(batchKey,'[]')
+assert.throws(()=>storeBatches([posted]))
+assert.equal(JSON.stringify({days,months}),initial)
+`,context)
+console.log('Ledger tests passed')
