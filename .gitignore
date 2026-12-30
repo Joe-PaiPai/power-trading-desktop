@@ -13,3 +13,4 @@ backups/
 *.db*
 *.sqlite*
 *.log
+电衡备份-*.json

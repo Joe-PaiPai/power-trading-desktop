@@ -13,7 +13,7 @@ function element(key){
 const storage=new Map()
 const context=vm.createContext({
   assert, document:{getElementById:element,querySelector:element},
-  localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}
+  localStorage:{getItem:k=>storage.get(k)??null,removeItem:k=>storage.delete(k),setItem:(k,v)=>storage.set(k,v)}
 })
 vm.runInContext(`
 const days=[], months=[], rows=[]
@@ -24,6 +24,7 @@ for(let m=0;m<12;m++){
  for(let j=0;j<n;j++)days.push([5,10,2,3,1,10].map(n=>Array(24).fill(n)))
 }
 `,context)
+vm.runInContext(file('backup.js'),context)
 vm.runInContext(file('ledger.js'),context)
 vm.runInContext(html.split('<script>')[1].split('</script>')[0],context)
 vm.runInContext(`
@@ -70,6 +71,28 @@ el('commitPosting').onclick()
 assert.equal(batchList[0].history.length,2)
 assert.equal(JSON.stringify({days,months}),initial)
 assert.throws(()=>postingChange(0,true,''))
+const cp=x=>JSON.parse(JSON.stringify(x))
+const backup=cp(snapshot('sample'))
+const incoming={...cp(backup),batches:[posted]}
+incoming.plan[12][3]=36
+assert.throws(()=>restoreBackup(incoming,'wrong-source'))
+const malformed=cp(incoming)
+malformed.plan[99]=[]
+assert.throws(()=>restoreBackup(malformed,'sample'))
+assert.throws(()=>restoreBackup({...incoming,batches:[posted,posted]},'sample'))
+assert.equal(JSON.stringify(snapshot('sample').batches),JSON.stringify(backup.batches))
+restoreBackup(incoming,'sample')
+assert.equal(plan[12][3],36)
+assert.equal(days[0][0][0],6)
+restoreBackup(JSON.parse(localStorage.getItem(previousKey)),'sample')
+assert.equal(plan[12][3],0)
+assert.equal(JSON.stringify({days,months}),initial)
+const realWrite=localStorage.setItem
+localStorage.setItem=(k,v)=>{if(k===draftKey)throw Error('quota');realWrite(k,v)}
+assert.throws(()=>restoreBackup(incoming,'sample'))
+assert.equal(JSON.stringify(batchList),localStorage.getItem(batchKey))
+assert.equal(plan[12][3],0)
+localStorage.setItem=realWrite
 localStorage.setItem(batchKey,'[]')
 assert.throws(()=>storeBatches([posted]))
 assert.equal(JSON.stringify({days,months}),initial)
