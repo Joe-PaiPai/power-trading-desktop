@@ -24,6 +24,7 @@ for(let m=0;m<12;m++){
  for(let j=0;j<n;j++)days.push([5,10,2,3,1,10].map(n=>Array(24).fill(n)))
 }
 `,context)
+vm.runInContext(file('import-annual.js'),context)
 vm.runInContext(file('backup.js'),context)
 vm.runInContext(file('ledger.js'),context)
 vm.runInContext(html.split('<script>')[1].split('</script>')[0],context)

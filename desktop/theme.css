@@ -1,0 +1,115 @@
+body{background:#f6f7f8;color:#202629;font-family:"Segoe UI","Microsoft YaHei UI",sans-serif}
+aside{background:#172522;padding:26px 13px}
+aside button{border-radius:11px;color:#c1ceca;transition:background .18s,color .18s}
+aside button.on,aside button:hover{background:#304742;color:#f2fffa}
+aside button.on svg{color:#63e6bd}
+aside small,footer{color:#a4bab3}
+header{padding:13px 26px}
+header,section{row-gap:8px;flex-wrap:wrap}
+h1{font-size:22px}
+button,select,.box,.card{border-color:#e1e5e5;box-shadow:0 2px 4px #16282305}
+button,select{border-radius:9px;font-size:13px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #09927a;outline-offset:2px}
+.card,.box{border-radius:15px}
+.card strong{font-size:25px;font-weight:600;letter-spacing:-.5px}
+.card:last-child{background:#165f54;color:#cfebe2}
+.tabs:not(:empty){position:relative;background:#e8ecec;padding:3px;border-radius:12px;gap:0;perspective:320px}
+.tabs button,.tabs button.primary:hover{position:relative;z-index:1;border:0;background:none;color:#54655f;box-shadow:none;height:34px;padding:0 12px}
+.tabs button.primary,.tabs button:hover{color:#15382e;font-weight:600}
+.leaf{position:absolute;pointer-events:none;background:white;border-radius:9px;box-shadow:0 1px 4px #1a342425}
+#chart svg g:hover rect{filter:brightness(1.16)}
+#chart svg rect{rx:2px}
+#chart svg{display:block;width:100%}
+#chart{position:relative}
+#chart svg g{cursor:pointer}
+#chart svg polyline{pointer-events:none}
+#chart .inspecting rect:last-child{fill:#0b826523}
+#sheet tr.inspecting td{background:#dcf5eb}
+.hour-tip{position:absolute;top:0;pointer-events:none;background:#172522;color:white;padding:7px 12px;font-size:12px;border-radius:9px;box-shadow:0 4px 14px #17252222}
+aside{display:flex;flex-direction:column;overflow:auto}
+footer{position:static;margin-top:auto}
+@media(prefers-reduced-motion:no-preference){
+ button:active{transform:scale(.975)}
+ dialog[open]{animation:enter .2s ease-out}
+ @keyframes enter{from{opacity:0;transform:translateY(8px) scale(.985)}}
+}
+@media(max-width:1150px){article{padding:18px 14px}.card{padding:12px}.card strong{font-size:19px}.cards{gap:7px}}
+
+/* Use the available WebView area in logical pixels, including snapped windows. */
+body{min-width:0;--rail:clamp(160px,13vw,204px);--pad:clamp(12px,1.8vw,34px)}
+aside{width:var(--rail)}
+main{margin-left:var(--rail)}
+article,header{padding-inline:var(--pad)}
+article{max-width:2100px}
+.cards{grid-template-columns:repeat(5,minmax(0,1fr))}
+.card,.tools>*,.note,dialog{overflow-wrap:anywhere}
+.card strong{font-size:clamp(17px,1.73vw,30px);line-height:1.25}
+.tabs,.tools>*,.row>*,section>*,dialog select,.hour-tip{max-width:100%}
+.tabs{min-width:0}
+.row{flex-wrap:wrap}
+.scroll{max-width:100%;overscroll-behavior-x:contain}
+#chart svg{max-width:min(100%,max(900px,145vh));margin-inline:auto}
+#chart svg text{font-size:clamp(10px,1.05vw,13px)}
+dialog{max-height:92vh;max-width:min(92vw,500px);overflow:auto}
+@media(max-width:1120px){
+ body{--rail:85px}
+ aside{padding:14px 5px}
+ .brand{justify-content:center;padding:0;font-size:0;gap:0}
+ aside small,footer{display:none}
+ nav{margin-top:14px}
+ aside button{justify-content:center;flex-direction:column;gap:4px;padding:9px 2px;font-size:12px}
+ .tools{padding:12px}
+ #chart{padding-inline:10px}
+ #chart svg text{font-size:15px}
+ td,th{padding:9px 7px}
+}
+@media(max-height:760px){
+ article{padding-block:10px}
+ header{padding-block:8px}
+ section{margin-bottom:10px}
+ .box{margin-top:10px}
+ .card{padding-block:9px}
+ .card strong{margin:3px 0 0}
+ .tools{padding-block:9px}
+ aside{padding-block:10px}
+ aside small{margin-block:14px 8px}
+ aside button{padding-block:7px;margin-block:3px}
+ footer{padding-block:4px}
+}
+@media(max-width:850px){
+ header b{display:none}
+ header .tag{margin-left:0}
+ header button{margin-left:auto}
+ .tabs button,.tabs button.primary:hover{padding-inline:8px}
+ .card{padding:9px 7px;font-size:12px}
+ .card strong{font-size:16px}
+ .tools{gap:7px}
+ #chart svg text{font-size:18px}
+ .hour-tip{font-size:11px;padding:4px}
+}
+@media(max-width:720px){
+ body{--rail:0px;--pad:9px}
+ aside{position:static;width:100%;padding:4px}
+ .brand{display:none}
+ nav{margin:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+ aside button{margin:0;padding:8px 0}
+ aside button svg{display:none}
+ header{gap:5px;padding-block:6px}
+ .cards{grid-template-columns:repeat(6,minmax(0,1fr))}
+ .card{grid-column:span 2;border-radius:10px}
+ .card:nth-child(n+4){grid-column:span 3}
+ .card strong{margin:2px 0 0}
+ h1{font-size:19px}
+ #tabs:not(:empty){order:3;width:100%}
+ #tabs button{flex:auto}
+ dialog{padding:14px}
+ #chart svg text{font-size:20px}
+}
+@media(max-width:480px){
+ nav{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cards .card:nth-child(n){grid-column:span 1}
+ .cards .card:last-child{grid-column:span 2}
+ #chart:has(svg){overflow-x:auto}
+ #chart svg{min-width:455px}
+}

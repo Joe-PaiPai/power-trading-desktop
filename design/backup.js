@@ -1,3 +1,4 @@
+function storage(){return globalThis.desktopStore ?? localStorage}
 const previousKey='dianheng:gx:2027:single:before-restore:v1'
 const backupFormat='dianheng-gx-2027-v1'
 let pendingRestore=null
@@ -37,8 +38,8 @@ function snapshot(id){
  return {format:backupFormat,source:id,time:new Date().toISOString(),batches:batchList,plan}
 }
 function currentStorage(){
- const raw=localStorage.getItem(batchKey)
- const saved=localStorage.getItem(draftKey)
+ const raw=storage().getItem(batchKey)
+ const saved=storage().getItem(draftKey)
  if(JSON.stringify(JSON.parse(raw||'[]'))!==JSON.stringify(batchList)||saved!==savedPlanRaw)
    throw Error('本机记录已在另一页面更改，请先刷新。')
  return {raw,saved}
@@ -47,7 +48,7 @@ function showBackup(){
  pendingRestore=null
  const dialog=el('batchDialog')
  let previous=false
- try{previous=!!localStorage.getItem(previousKey)}catch{}
+ try{previous=!!storage().getItem(previousKey)}catch{}
  dialog.innerHTML='<section><h2>本地备份与恢复</h2><button class="end" onclick="el(&quot;batchDialog&quot;).close()">关闭</button></section>'+
  '<p>备份包含批次、入账与冲销记录、全年逐时计划。参考表不随文件导出，恢复时需使用相同的参考表。</p>'+
  '<div class="tools"><button class="primary" id="exportBackup">下载备份</button><button id="selectBackup">从文件恢复</button><input hidden type="file" accept=".json" id="backupFile">'+
@@ -56,7 +57,7 @@ function showBackup(){
  '<p id="backupMessage" role="status"></p><div id="restorePreview"></div>'
  el('exportBackup').onclick=downloadBackup
  el('selectBackup').onclick=()=>el('backupFile').click()
- if(previous)el('restoreLast').onclick=()=>previewRestore(()=>localStorage.getItem(previousKey))
+ if(previous)el('restoreLast').onclick=()=>previewRestore(()=>storage().getItem(previousKey))
  el('backupFile').onchange=e=>{
   const file=e.target.files[0]
   if(!file)return
@@ -115,13 +116,17 @@ function restoreBackup(data,id){
  const current=snapshot(id)
  const {raw}=currentStorage()
  const planText=JSON.stringify(data.plan)
- localStorage.setItem(previousKey,JSON.stringify(current))
- localStorage.setItem(batchKey,JSON.stringify(data.batches))
- try{localStorage.setItem(draftKey,planText)}
+ if(storage().restore){
+  storage().restore(JSON.stringify(current),JSON.stringify(data.batches),planText)
+ }else{
+ storage().setItem(previousKey,JSON.stringify(current))
+ storage().setItem(batchKey,JSON.stringify(data.batches))
+ try{storage().setItem(draftKey,planText)}
  catch(e){
-  if(raw===null)localStorage.removeItem(batchKey)
-  else localStorage.setItem(batchKey,raw)
+  if(raw===null)storage().removeItem(batchKey)
+  else storage().setItem(batchKey,raw)
   throw Error('空间不足，已回退本次写入。')
+ }
  }
  savedPlanRaw=planText
  batchList=data.batches

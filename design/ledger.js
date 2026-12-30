@@ -61,7 +61,7 @@ function installLedger(state){
   months.splice(0,months.length,...state.monthly)
   rows.splice(0,rows.length,...state.products)
   ledger=state
-  el('sourceLabel').textContent=state.active.length?'参考表 + '+state.active.length+' 笔本地入账':'第三方参考数据 · 单户代理'
+  el('sourceLabel').textContent=state.active.length?(globalThis.syntheticDemo?'合成演示数据 + ':'参考表 + ')+state.active.length+' 笔本地入账':(globalThis.syntheticDemo?'合成演示数据 · 单户代理':'第三方参考数据 · 单户代理')
 }
 
 function postingChange(index,reverse,period){
