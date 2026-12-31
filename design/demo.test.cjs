@@ -8,7 +8,7 @@ const storage=new Map()
 const context=vm.createContext({assert,crypto:require("node:crypto").webcrypto,Option:class{constructor(name,value){this.value=value}},setTimeout,clearTimeout,TextDecoder,TextEncoder,console,ArrayBuffer,Uint8Array,setImmediate,clearImmediate,document:{createElement:()=>({}),getElementById:get,querySelector:get},localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)}})
 context.window=context;context.self=context;for(const [,code] of html.matchAll(/<script>([\s\S]*?)<\/script>/g))vm.runInContext(code,context)
 vm.runInContext(`
-assert.equal(view,5);assert(el('sourceLabel').textContent.includes('合成演示数据'))
+assert.equal(view,0);assert(el('sourceLabel').textContent.includes('合成演示数据'))
 assert.equal(days.length,365)
 assert.equal(months[0][8],-976.872);assert.equal(months[0][9],-232.872)
 for(let i=0;i<7;i++)go(i)

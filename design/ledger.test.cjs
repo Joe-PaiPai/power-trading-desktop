@@ -47,6 +47,12 @@ readBatches()
 installLedger(buildLedger(reference,batchList))
 assert.equal(days[0][0][0],6)
 const posted=batchList[0]
+const offset=buildLedger(reference,[posted,{...posted,code:'B',side:'卖出'}])
+assert.equal(offset.sources[0].length,3)
+assert.equal(offset.sources[0][1].values[0],1)
+assert.equal(offset.sources[0][2].values[0],-1)
+for(const [j,items] of offset.sources.entries())
+ for(let h=0;h<24;h++)assert.equal(sum(items.map(s=>s.values[h])),offset.daily[j][0][h])
 assert.throws(()=>buildLedger(reference,[posted,posted]))
 const mech={...posted,kind:'机制综合电量',side:'计入',raw:'744',code:'B'}
 const intra={...posted,kind:'月内滚动撮合',code:'C',start:2,end:2,raw:Array(24).fill(1).join(' ')}

@@ -98,6 +98,15 @@ class Workbench : Form {
             core.AddHostObjectToScript("screen",new ScreenLink(test!=null,profile));
             core.WebMessageReceived+=async (s,e)=>{
                 string msg=e.TryGetWebMessageAsString();
+                if(test!=null && msg.StartsWith("navMouse:")){
+                    var f=msg.Split(':');
+                    string kind=f[1]=="down"?"mousePressed":f[1]=="up"?"mouseReleased":"mouseMoved";
+                    string input="{\"type\":\""+kind+"\",\"x\":"+int.Parse(f[2])+",\"y\":"+int.Parse(f[3])+
+                        ",\"button\":\"left\",\"buttons\":"+(f[1]=="up"?0:1)+",\"clickCount\":1}";
+                    await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",input);
+                    core.PostWebMessageAsString("mouse");
+                    return;
+                }
                 if(test!=null && msg.StartsWith("viewport:")){
                     var fields=msg.Split(':');
                     int w=int.Parse(fields[1]),h=int.Parse(fields[2]),dpi=int.Parse(fields[3]);
@@ -107,7 +116,7 @@ class Workbench : Form {
                     core.PostWebMessageAsString("resized");
                     return;
                 }
-                if(test!=null && (msg=="capture"||msg=="forecast"||msg=="actual"||msg=="narrow"||msg=="monthly"||msg=="green"||msg=="editor"||msg=="summary")){
+                if(test!=null && (msg=="capture"||msg=="overview"||msg=="detail"||msg=="forecast"||msg=="actual"||msg=="narrow"||msg=="monthly"||msg=="green"||msg=="editor"||msg=="summary")){
                     using(var file=File.Create(Path.Combine(profile,msg=="capture"?"preview.png":msg+".png")))
                         await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,file);
                     core.PostWebMessageAsString("captured");

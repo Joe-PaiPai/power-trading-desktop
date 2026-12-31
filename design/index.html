@@ -11,7 +11,7 @@ function grid(head,body){return '<div class="scroll"><table><thead><tr>'+head.sp
 function cell(v,color=false){return '<td class="'+(color?(v>0?'buy':v<0?'sell':''):'')+'">'+num(v)+'</td>'}
 
 const plan=(typeof days==="undefined"?[]:days).map(()=>Array(24).fill(0)),sum=a=>a.reduce((s,x)=>s+x,0),pct=x=>num(100*x)+'%'
-let view=5,m=0,d=0
+let view=0,m=0,d=0
 const draftKey='dianheng:gx:2027:single:reference:v1'
 function loadDraft(){
  try{
@@ -70,7 +70,10 @@ function curveRoll(list){
  const total=k=>sum(list.map(j=>sum(days[j][k])))
  return [total(1),total(0),total(2),sum(hours.map(([g])=>Math.max(g,0))),sum(hours.map(([g])=>Math.max(-g,0))),total(3),sum(hours.map(x=>x[1])),sum(hours.map(([g,p])=>g-p))]
 }
-function go(v,i=m,j=i===m?d:months[i][10]){view=v;m=i;d=j;render()}
+function go(v,i=m,j=i===m?d:months[i][10]){
+ if(v===5&&view!==5)globalThis.positions?.reset()
+ view=v;m=i;d=j;render()
+}
 function edit(i,input){
  if(!input.checkValidity()){input.reportValidity();return}
  plan[d][i]=Number(input.value);saveDraft()
@@ -87,7 +90,7 @@ function topCards(){
 }
 
 const icons=['M3 20V10h4v10zm7 0V4h4v16zm7 0V7h4v13z','M3 4h18v17H3zM3 10h18M9 10v11M15 10v11M3 15h18','M4 17l13-13 4 4-13 13H4zM14 7l4 4','M12 16V3m-6 6 6-6 6 6M4 15v6h16v-6','M3 4h18v16H3zM3 9h18M3 14h18M9 4v16','M3 12l6 6L21 5','M3 4h18v16H3zM3 9h18M3 14h18M10 9v11']
-const menu=[[5,'分时持仓',0],[4,'全月缺口',1],[0,'交易汇总',6],[3,'交易计划',2],[2,'购电与负荷',5],[6,'导入核对',3],[1,'交易品种',4]]
+const menu=[[4,'全月缺口',1],[0,'交易汇总',6],[5,'分时持仓',0],[3,'交易计划',2],[2,'购电与负荷',5],[6,'导入核对',3],[1,'交易品种',4]]
 function hourly(){
  const [pos,load,mech,gap]=days[d], series=pos.map((v,i)=>ledger.hasCurve?v+mech[i]:null)
  const max=Math.max(10,Math.ceil(Math.max(...load,...pos,...series,...mech)/10)*10)
@@ -357,8 +360,11 @@ function actualTrial(){
   el('trialResult').textContent='按实际用电试算 · 机制 '+num(e)+' · 年度 '+pct((r[3]+e)/usage)+'（差额 '+num(result.a)+'） · 月度及以上 '+pct((ledger.eligible[i]+e)/usage)+'（差额 '+num(result.q)+'） · 倍数 '+result.factor
  }catch(err){el('trialResult').textContent=err.message}
 }
+function renderMenu(){
+ document.querySelector('nav').innerHTML=menu.map(([v,n,i])=>'<button data-view="'+v+'" class="'+(v===view?'on':'')+'" '+(v===view?'aria-current="page" ':'')+'onclick="go('+v+',m,d)"><svg viewBox="0 0 24 24"><path d="'+icons[i]+'" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>'+n+'</button>').join('')
+}
 function render(){
- document.querySelector('nav').innerHTML=menu.map(([v,n,i])=>'<button class="'+(v===view?'on':'')+'" onclick="go('+v+',m,d)"><svg viewBox="0 0 24 24"><path d="'+icons[i]+'" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>'+n+'</button>').join('')
+ renderMenu()
  el('heading').textContent=menu.find(r=>r[0]===view)[1]
  el('chart').innerHTML=''
 
@@ -366,7 +372,7 @@ function render(){
  el('tabs').innerHTML=view>=5?'':names.map((s,i)=>'<button class="'+(i===view?'primary':'')+'" onclick="go('+i+',m,d)">'+s+'</button>').join('')
  el('pick').innerHTML=view<2||(view===6&&(!previewMode||previewMode===3||previewMode===5))?'全年 12 个月':'<select aria-label="月份" onchange="go(view,+this.value)">'+months.map((x,i)=>'<option value="'+i+'" '+(i===m?'selected':'')+'>'+x[0]+' 月</option>').join('')+'</select> '+(view===3||view===5?'<select aria-label="日期" onchange="go(view,m,+this.value)">'+range(months[m][10],months[m][11]).map((j,k)=>'<option value="'+j+'" '+(j===d?'selected':'')+'>'+(k+1)+' 日</option>').join('')+'</select>':'')
  topCards()
- if(view===5){hourly();return}
+ if(view===5){if(globalThis.positions)positions.show();else hourly();return}
  if(view===6){
  el('tabs').innerHTML='<button class="'+(!previewMode?'primary':'')+'" onclick="previewMode=false;render()">逐月对账</button><button class="'+(previewMode===true?'primary':'')+'" onclick="previewMode=true;render()">年度分解预览</button><button class="'+(previewMode===2?'primary':'')+'" onclick="previewMode=2;render()">批次管理</button>'+(globalThis.desktopStore?'<button class="'+(previewMode===4?'primary':'')+'" onclick="previewMode=4;render()">总计划导入</button><button class="'+(previewMode===5?'primary':'')+'" onclick="previewMode=5;render()">负荷导入</button>':'<button class="'+(previewMode===3?'primary':'')+'" onclick="previewMode=3;render()">Excel 导入</button>')
  if(previewMode===5)loadPage();else if(previewMode===4)monthlyPage();else if(previewMode===3)excelImportPage();else if(previewMode===2)batchPage();else if(previewMode)annualForm();else audit()

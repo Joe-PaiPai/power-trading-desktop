@@ -65,6 +65,12 @@ function buildLedger(source,batches,imports=globalThis.monthImports||[],loads=gl
  const eligible=monthly.map(r=>r[6]),seen=new Set()
  const active=batches.filter(b=>b.posted&&!b.cancelled)
  const imported=[]
+ const sources=daily.map(()=>[])
+ monthly.forEach((r,i)=>{
+  if(imports[i])return
+  for(let j=r[10];j<r[10]+r[11];j++)
+   sources[j].push({kind:'未拆分持仓',label:'参考快照',values:source.days[j][0]})
+ })
  imports.forEach((file,i)=>{
   if(!file)return
   const r=monthly[i]
@@ -78,8 +84,10 @@ function buildLedger(source,batches,imports=globalThis.monthImports||[],loads=gl
    r[6]+=c.total
    eligible[i]+=c.total
    r[scope==='年度'?3:rule[1]===7?5:4]+=c.total
-   for(const [day,,,curve] of c.lines){
+   for(const [day,planId,,curve,prices] of c.lines){
     const pos=daily[r[10]+day-1][0]
+    sources[r[10]+day-1].push({kind:c.kind,label:'合同 '+c.id+' · 计划 '+planId,
+      values:curve.map(v=>v==null?0:c.sign*v/10000),prices})
     curve.forEach((v,h)=>{if(v!=null)pos[h]+=c.sign*v/10000})
    }
    imported.push(c)
@@ -110,6 +118,8 @@ function buildLedger(source,batches,imports=globalThis.monthImports||[],loads=gl
   if(scope==='年度'||scope==='月度')eligible[b.month]+=total
   for(let j=0;j<n;j++){
    const day=daily[row[10]+b.start-1+j]
+   sources[row[10]+b.start-1+j].push({kind:b.kind,label:'批次 '+b.code+(b.contract?' · 原合同 '+b.contract:''),
+     values:split.map(hours=>sign*hours[j]/10000)})
    for(let h=0;h<24;h++)day[0][h]+=sign*split[h][j]/10000
   }
  }
@@ -150,7 +160,7 @@ function buildLedger(source,batches,imports=globalThis.monthImports||[],loads=gl
   return {count,usage,mechanism,annual:(r[3]+mechanism)/usage,ratio:(eligible[i]+mechanism)/usage,
    ...assessment(r[3]+mechanism,eligible[i]+mechanism,usage)}
  })
- return {daily,monthly,products,eligible,active,imported,actual,measured,hasForecast:!!loads.forecast,physical,hasCurve:!!fixed}
+ return {daily,monthly,products,eligible,active,imported,actual,measured,sources,hasForecast:!!loads.forecast,physical,hasCurve:!!fixed}
 }
 
 function installLedger(state){

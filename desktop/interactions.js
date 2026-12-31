@@ -102,6 +102,12 @@ async function checkLayouts(check){
   }
   fits('after resize')
   for(let i=0;i<7;i++){go(i);fits('view '+i)}
+  if(w===544||w===1366){
+   go(5);if(w===1366)await request('overview');positions.change('all');fits('all products')
+   positions.change('tab',2);fits('curves')
+   positions.change('kind',13);fits('annual details');if(w===1366)await request('detail')
+   go(6)
+  }
   previewMode=5;render();fits('loads')
   previewMode=4;render();fits('monthly')
   previewMode=2;render();fits('batches')
@@ -187,6 +193,22 @@ async function testMonthly(check){
  check(el('applyMonth').disabled,'guard missing')
  el('allowMissing').click();el('applyMonth').click()
  check(months[1][6]===12,'rollback')
+ go(5,1)
+ positions.change('kind',1)
+ const detail=()=>document.querySelector('.pos-year tr[data-day="31"]')
+ check(document.querySelectorAll('.pos-year tr[data-day]').length===365&&detail().cells[3].textContent==='12','annual product')
+ detail().cells[3].click()
+ check(el('batchDialog').textContent.includes('合同 a'),'source contract')
+ el('batchDialog').close()
+ const exported=new ExcelJS.Workbook()
+ await exported.xlsx.load(await positions.download())
+ check(exported.worksheets[0].getCell('C380').value===12,'export annual total')
+ positions.change('scope',1)
+ check(document.querySelectorAll('.pos-year tr[data-day]').length===28,'February details')
+ positions.change('fold',1)
+ check(!detail(),'collapse')
+ go(0);go(5,0)
+ check(el('tabs').querySelector('.primary').textContent==='持仓总览','reopen overview')
  await request('viewport:1440:850:100')
  check(plan[0][0]===0&&months[0][6]===4464,'monthly isolation')
  previewMode=false;go(5,0)
@@ -257,9 +279,51 @@ async function testLoads(check){
  await request('viewport:1440:850:100')
  previewMode=false;go(5,0)
 }
+async function testNavigation(check){
+ const nav=document.querySelector('nav')
+ const order=()=>[...nav.children].map(b=>b.dataset.view).join()
+ const delay=ms=>new Promise(done=>setTimeout(done,ms))
+ const mouse=(action,i)=>new Promise(resolve=>{
+  const rect=nav.children[i].getBoundingClientRect()
+  chrome.webview.addEventListener('message',resolve,{once:true})
+  chrome.webview.postMessage(['navMouse',action,Math.round(rect.left+rect.width/2),Math.round(rect.top+rect.height/2)].join(':'))
+ })
+ if(testMode==='--read-test'){
+  check(order()==='0,5,4,3,2,6,1'&&view===0,'navigation restart')
+  return
+ }
+ // Let the embedded window present its first frame before dispatching native input.
+ await delay(250)
+ check(order()==='4,0,5,3,2,6,1','default navigation')
+ await mouse('down',0)
+ await mouse('up',0)
+ check(view===4,'short click')
+ go(0)
+ await mouse('down',0)
+ await delay(500)
+ check(nav.querySelector('.nav-hold')&&!nav.querySelector('.nav-slot'),'hold threshold')
+ await delay(1100)
+ check(nav.querySelector('.nav-slot'),'drag started')
+ await mouse('move',2)
+ await delay(80)
+ check(nav.children[0].style.order==='2','drag preview')
+ window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))
+ await mouse('up',0)
+ check(order()==='4,0,5,3,2,6,1'&&view===0,'cancel without navigation')
+ await mouse('down',0)
+ await delay(1600)
+ await mouse('move',2)
+ await delay(80)
+ await mouse('up',0)
+ check(order()==='0,5,4,3,2,6,1'&&view===0,'move without navigation')
+}
 async function smoke(){
  const check=(ok,name)=>{if(!ok)throw Error(name)}
- check(!referenceText&&view===5&&document.querySelectorAll('#sheet tbody tr').length===24,'initial view')
+ check(!referenceText&&view===0&&el('heading').textContent==='交易汇总','initial view')
+ await testNavigation(check)
+ go(5)
+ await Promise.resolve()
+ check(document.querySelectorAll('#sheet tbody tr').length===24,'hourly overview')
  check(el('sourceLabel').textContent.includes(testMode==='--write-test'?'合成演示数据':'全年预测'),'source label')
  const hour=el('chart').querySelectorAll('g')[12]
  hour.onpointerenter()

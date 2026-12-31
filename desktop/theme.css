@@ -154,3 +154,57 @@ dialog:has(#loadHeading){scroll-padding-bottom:64px}
 #dhState.online{color:#006b59}
 #dhState.online::before,button.dhOnline::before{content:"";display:inline-block;width:8px;height:8px;background:#008573;border-radius:50%;margin-right:6px}
 #dhForget[hidden]{display:none}
+
+/* Position overview and annual product matrix */
+article:has(.pos-day,.pos-year) .tools>.end.muted{display:none}
+#pick:has([aria-label="电量单位"]),#hint:has([aria-label="交割范围"]),.pos-key{
+ display:flex;align-items:center;flex-wrap:wrap;gap:7px;max-width:100%
+}
+#pick select{max-width:100%}
+.pos-key{font-size:12px;padding:0 0 8px}
+.pos-key button,.pos-day th button,.pos-sub button{padding:4px 6px;font-size:12px;box-shadow:none}
+.pos-key button:before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;background:var(--ink);margin-right:5px}
+.pos-key button[aria-pressed=false]{opacity:.55;text-decoration:line-through}
+.pos-day th button,.pos-sub button{color:#11675f;background:none;border:none}
+.pos-day td,.pos-year td{font-variant-numeric:tabular-nums}
+.pos-day tfoot td,.pos-sub td,.pos-year .pos-sub td:first-child{font-weight:600;background:#e1f1eb}
+.pos-link{cursor:pointer;color:#136d69}
+.pos-link:hover{text-decoration:underline;background:#d5f1e7}
+.pos-year th,.pos-year td{min-width:80px;padding:8px;font-size:12px}
+.pos-year :is(th,td):nth-child(1){min-width:110px;padding-left:10px}
+.pos-year :is(th,td):nth-child(2){min-width:54px;text-align:center}
+.pos-year :is(th,td):nth-child(3){min-width:99px;font-weight:600}
+@media(min-width:721px){
+ .pos-day :is(td,th):nth-last-child(-n+3),.pos-year :is(td,th):nth-child(-n+3){position:sticky;background:#eff5f5}
+ .pos-day :is(td,th):last-child{right:0}
+ .pos-day :is(td,th):nth-last-child(2){right:var(--last)}
+ .pos-day :is(td,th):nth-last-child(3){right:var(--pair);box-shadow:-1px 0 #dce5e5}
+ .pos-year :is(td,th):nth-child(2){left:var(--first)}
+ .pos-year :is(td,th):nth-child(3){left:var(--two);box-shadow:1px 0 #dce5e5}
+ .pos-day th:nth-last-child(-n+3),.pos-year th:nth-child(-n+3){z-index:3}
+}
+.pos-year .pos-mark{outline:1px solid #18a08d;outline-offset:-1px;background:#ddf8ef!important}
+
+/* UI Moments Hold to Confirm inspired press progress. */
+@media(min-width:721px){aside nav{display:flex;flex-direction:column}}
+aside nav button{position:relative;user-select:none;touch-action:none;flex-shrink:0}
+aside nav button:active{transform:none}
+aside nav button.nav-hold::after{
+ content:"";position:absolute;bottom:1px;left:8%;width:84%;height:3px;border-radius:3px;
+ background:#68eac7;transform-origin:left;animation:nav-hold var(--hold-time) linear
+}
+@keyframes nav-hold{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+aside nav.nav-drag button{cursor:grabbing;transition:none}
+aside nav button.nav-slot{background:#28463e;color:transparent;outline:1px dashed #6ac8b0;outline-offset:-2px}
+aside nav .nav-slot svg{visibility:hidden}
+aside button.nav-ghost{
+ position:fixed;z-index:50;pointer-events:none;margin:0;background:#176958;color:white;
+ box-shadow:0 5px 16px #081d1940,inset 0 0 0 1px #6dd7be;cursor:grabbing
+}
+.nav-feedback:not(:empty){
+ position:fixed;bottom:22px;left:50%;transform:translateX(-50%);white-space:nowrap;
+ background:#172522;color:white;padding:9px 16px;border-radius:10px;z-index:51;
+ font-size:13px;pointer-events:none;box-shadow:0 4px 14px #102c2330
+}
+@media(max-width:720px){aside button.nav-ghost svg{display:none}}
+@media(prefers-reduced-motion:reduce){aside nav button.nav-hold::after{animation:none}}
