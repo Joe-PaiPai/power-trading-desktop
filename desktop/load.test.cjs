@@ -1,0 +1,38 @@
+const assert=require('node:assert/strict')
+const {parse,merge,read}=require('./load.js')
+const row=(i,v=1)=>{const date=new Date(Date.UTC(2027,0,i+1));return [202701+date.getUTCMonth(),date,'日分时预估',24*v,...Array(24).fill(v)]}
+const year=Array.from({length:365},(_,i)=>row(i))
+const full=parse(year,'forecast')
+assert.equal(full[364][23],1)
+assert.throws(()=>parse(year.slice(1),'forecast'),/365/)
+assert.throws(()=>parse([row(0),row(0)],'actual'),/重复/)
+const missing=row(1);missing[4]=null
+assert.throws(()=>parse([missing],'actual'),/00:00/)
+const wrong=row(1);wrong[3]=10
+assert.throws(()=>parse([wrong],'actual'),/合计/)
+assert.throws(()=>parse([row(365)],'actual'),/日期/)
+assert.throws(()=>parse([row(1,-1)],'actual'))
+const a=parse([row(0),row(2,0)],'actual')
+const b=merge(a,parse([row(0,4),row(1,5)],'actual'),'actual')
+assert.equal(a[0][0],1);assert.equal(b[0][0],4);assert.equal(b[2][23],0);assert.equal(b[3],null)
+assert.deepEqual(merge(b,a,'forecast'),a)
+const vm=require('node:vm'),fs=require('node:fs')
+vm.runInNewContext(fs.readFileSync('design/fixture.js','utf8')+'\n'+fs.readFileSync('design/ledger.js','utf8')+`
+ const sum=a=>a.reduce((s,x)=>s+x,0)
+ const source={months,days,rows}
+ const updated=buildLedger(source,[],[],{forecast:full,actual:b})
+ assert.equal(updated.monthly[0][1],744)
+ assert.equal(updated.monthly[0][7],320.8872)
+ assert.equal(updated.monthly[0][6],months[0][6])
+ assert.equal(updated.measured[0].count,3)
+ assert.equal(updated.measured[0].usage,undefined)
+ assert.equal(updated.actual[2][0],0)
+ assert.equal(updated.daily[0][1][0],1)
+ assert.equal(source.days[0][1][0],6)
+ assert.equal(updated.daily[0][2][0],null)
+`,{assert,full,b})
+if(process.argv[2])read(require('fs').readFileSync(process.argv[2]),'forecast').then(({data})=>{
+ assert.equal(data.flat().length,8760)
+ console.log('Original forecast verified, 365 days')
+}).catch(e=>{console.error(e.message);process.exitCode=1})
+console.log('Load tests passed')

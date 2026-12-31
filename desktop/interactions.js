@@ -89,7 +89,10 @@ async function checkLayouts(check){
   await request('viewport:'+w+':'+h+':'+scale)
   await new Promise(resolve=>setTimeout(resolve,70))
   const key=w+'x'+h+' @'+scale
-  check(innerWidth===w&&innerHeight===h&&Math.abs(devicePixelRatio-scale/100)<.01,key+' metrics '+[innerWidth,innerHeight,devicePixelRatio])
+  // WebView2 can round a fractional device pixel back to an adjacent CSS pixel.
+  const matches=(actual,expected)=>actual===expected||
+   (expected*scale%100!==0&&Math.abs(actual-expected)===1)
+  check(matches(innerWidth,w)&&matches(innerHeight,h)&&Math.abs(devicePixelRatio-scale/100)<.01,key+' metrics '+[innerWidth,innerHeight,devicePixelRatio])
   function fits(name){
    const root=document.documentElement
    check(root.scrollWidth<=root.clientWidth+1,key+' overflow '+name+' '+root.scrollWidth)
@@ -99,23 +102,172 @@ async function checkLayouts(check){
   }
   fits('after resize')
   for(let i=0;i<7;i++){go(i);fits('view '+i)}
+  previewMode=5;render();fits('loads')
+  previewMode=4;render();fits('monthly')
   previewMode=2;render();fits('batches')
-  openBatch();fits('editor');el('batchDialog').close()
+  openBatch();fits('editor')
+  check(el('bk').options.length===13,'13 products')
+  el('bk').value='月度绿电交易';kindChange(true)
+  check(el('bs').options.length===1&&el('scope').textContent.includes('仅月度'),'green scope')
+  check(!el('monthlyGreenLabel').hidden&&el('monthlyGreenScope').value==='月度','green default')
+  el('monthlyGreenScope').value='年度'
+  batchPreview()
+  check(formBatch().period==='年度'&&el('scope').textContent.includes('75%'),'both scopes')
+  el('monthlyGreenScope').value='月度'
+  el('monthlyGreenScope').dispatchEvent(new Event('change',{bubbles:true}))
+  check(formBatch().period==='月度'&&el('scope').textContent==='仅月度 90%','monthly choice')
+  fits('monthly choice')
+  if(w===1366){
+   await new Promise(resolve=>setTimeout(resolve,350))
+   await request('green')
+  }
+  el('bk').value='多日(年度)用电合同转让交易';kindChange(true)
+  check(el('monthlyGreenLabel').hidden&&!formBatch().period,'green isolated')
+  el('bs').value='转出';batchPreview();fits('transfer')
+  check(!el('capLabel').hidden,'transfer cap')
+  el('cap').focus()
+  check(document.activeElement===el('cap')&&el('cap').labels.length,'cap label and focus')
+  if(w===1366)await request('editor')
+  el('batchDialog').close()
+  if(w===1366){go(0);await request('summary');go(6)}
   showBackup();fits('backup');el('batchDialog').close()
   previewMode=false;go(5)
   if(w===544)await request('capture')
  }
 }
+async function testMonthly(check){
+ await new Promise((resolve,reject)=>{
+  const s=document.createElement('script')
+  s.src='exceljs.min.js';s.onload=resolve;s.onerror=reject;document.head.append(s)
+ })
+ const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('sheet1')
+ sheet.addRow(['月份','日期','交易计划编号','交易合同编号','用电侧企业编号','用电侧交易单元编号','售电方企业编号','购电方企业编号','交易品种','交易类型','交易方式','交易序列ID','数据类型','日合约',...range(0,24).map(h=>String(h).padStart(2,'0')+':00')])
+ function add(id,qty){
+  for(const tag of ['电量','电价']){
+   const x=tag==='电量'?qty:10
+   sheet.addRow(['2027-02','2027-02-01','P',id,'U','UNIT','S','U','年度市场电量交易','2027年年度市场电量交易（集中竞价）','集中竞价','X',tag,x,x,...Array(23).fill('')])
+  }
+ }
+ async function select(){
+  const dt=new DataTransfer()
+  dt.items.add(new File([await book.xlsx.writeBuffer()],'sample.xlsx'))
+  const input=el('monthFile')
+  input.files=dt.files
+  await input.onchange()
+ }
+ previewMode=4;go(6,1)
+ add('a',12)
+ await select()
+ check(el('batchDialog').open,'monthly preview '+el('monthStatus').textContent)
+ check(document.activeElement===el('cancelMonth'),'cancel focus')
+ el('cancelMonth').click()
+ check(!monthImports[1],'cancel import')
+ await select()
+ el('applyMonth').click()
+ check(months[1][6]===12&&days[31][0][0]===12&&days[32][0][0]===0,'replace daily')
+ await select()
+ check(el('monthStatus').textContent.includes('无变化'),'repeat')
+ add('b',5)
+ await select()
+ await new Promise(resolve=>setTimeout(resolve,350))
+ chrome.webview.postMessage('monthly')
+ await new Promise(resolve=>chrome.webview.addEventListener('message',resolve,{once:true}))
+ el('applyMonth').click()
+ check(months[1][6]===17,'second version '+el('monthError').textContent)
+ const request=msg=>new Promise(resolve=>{
+  chrome.webview.addEventListener('message',resolve,{once:true})
+  chrome.webview.postMessage(msg)
+ })
+ await request('viewport:544:360:150')
+ el('rollbackMonth').click()
+ await new Promise(resolve=>setTimeout(resolve,350))
+ check(el('batchDialog').scrollWidth<=el('batchDialog').clientWidth+1,'narrow preview')
+ el('allowMissing').focus()
+ await request('narrow')
+ check(el('applyMonth').disabled,'guard missing')
+ el('allowMissing').click();el('applyMonth').click()
+ check(months[1][6]===12,'rollback')
+ await request('viewport:1440:850:100')
+ check(plan[0][0]===0&&months[0][6]===4464,'monthly isolation')
+ previewMode=false;go(5,0)
+}
+async function testLoads(check){
+ let book,sh
+ function resetSheet(){
+  book=new ExcelJS.Workbook()
+  sh=book.addWorksheet('负荷')
+  sh.addRow(['日分时电量预测']);sh.addRow([])
+  sh.addRow(['月份','日期','数据类型','合计',...range(0,24).map(i=>String(i).padStart(2,'0')+':00')])
+ }
+ resetSheet()
+ function add(j,v,label){
+  const day=new Date(Date.UTC(2027,0,j+1))
+  sh.addRow([202701+day.getUTCMonth(),day,label,v*24,...Array(24).fill(v)])
+ }
+ async function select(){
+  const dt=new DataTransfer()
+  dt.items.add(new File([await book.xlsx.writeBuffer()],'load.xlsx'))
+  const input=el('loadFile')
+  input.files=dt.files;await input.onchange()
+ }
+ function request(msg){
+  return new Promise(resolve=>{
+   chrome.webview.addEventListener('message',resolve,{once:true})
+   chrome.webview.postMessage(msg)
+  })
+ }
+ previewMode=5;go(6,0)
+ add(0,10,'日分时预估')
+ await select()
+ check(el('loadStatus').textContent.includes('365'),'reject incomplete year '+el('loadStatus').textContent)
+ for(let j=1;j<365;j++)add(j,10,'日分时预估')
+ await select()
+ check(el('batchDialog').open,'load preview '+el('loadStatus').textContent)
+ check(document.activeElement===el('cancelLoad'),'load focus')
+ await new Promise(resolve=>setTimeout(resolve,350))
+ await request('forecast')
+ el('cancelLoad').click()
+ check(!ledger.hasForecast,'cancel forecast')
+ await select();el('applyLoad').click()
+ check(ledger.hasForecast&&days[0][1][0]===10&&days[0][0][0]===7,'load isolated')
+ document.querySelector('input[value="actual"]').click()
+ check(document.activeElement.value==='actual','radio focus')
+ resetSheet()
+ add(0,0,'实际负荷')
+ await select();el('applyLoad').click()
+ check(ledger.actual[0]?.[0]===0&&ledger.measured[0].usage==null,'zero and incomplete '+el('loadStatus').textContent)
+ await select()
+ check(el('loadStatus').textContent.includes('无变化'),'duplicate actual')
+ resetSheet()
+ for(let j=1;j<31;j++)add(j,9,'实际负荷')
+ await request('viewport:544:360:150')
+ await select()
+ await new Promise(resolve=>setTimeout(resolve,350))
+ check(el('batchDialog').open&&el('batchDialog').scrollWidth<=el('batchDialog').clientWidth+1,'actual preview width '+el('loadStatus').textContent)
+ const action=el('applyLoad').getBoundingClientRect()
+ check(action.bottom<=innerHeight&&action.top>=0,'visible load actions')
+ await request('actual')
+ el('applyLoad').click()
+ check(ledger.measured[0].usage===6480&&ledger.actual[0][0]===0&&months[0][1]===7440,'measured month')
+ go(0);check(el('sheet').textContent.includes('31 / 31'),'measured summary')
+ go(2);check(el('sheet').textContent.includes('实测减预测'),'daily actual')
+ go(6)
+ el('undoLoad').click();el('applyLoad').click()
+ check(ledger.measured[0].count===1&&ledger.actual[0][0]===0&&ledger.hasForecast,'actual rollback')
+ await request('viewport:1440:850:100')
+ previewMode=false;go(5,0)
+}
 async function smoke(){
  const check=(ok,name)=>{if(!ok)throw Error(name)}
  check(!referenceText&&view===5&&document.querySelectorAll('#sheet tbody tr').length===24,'initial view')
- check(el('sourceLabel').textContent.includes('合成演示数据'),'demo label')
+ check(el('sourceLabel').textContent.includes(testMode==='--write-test'?'合成演示数据':'全年预测'),'source label')
  const hour=el('chart').querySelectorAll('g')[12]
  hour.onpointerenter()
  check(el('sheet').querySelector('tr.inspecting').cells[0].textContent==='12:00','hour link')
  hour.onpointerleave()
  if(testMode==='--write-test'){
   await checkLayouts(check)
+  await testMonthly(check)
  }
  for(let i=0;i<7;i++)go(i)
  check(!tabs.textContent.includes('Excel'),'import disabled')
@@ -123,20 +275,56 @@ async function smoke(){
  check(tabs.querySelector('.leaf')&&tabs.querySelector('button').getAttribute('aria-pressed')==='true','tabs')
  const id=await referenceId()
  if(testMode==='--write-test'){
-  check(months[0][8]===744,'baseline')
+  check(months[0][8]===-976.872,'baseline')
+  go(0)
+  el('usage').value='0';actualTrial()
+  check(el('trialResult').textContent.includes('大于零'),'invalid usage')
+  el('usage').value='7440';actualTrial()
+  check(el('trialResult').textContent.includes('93.13%'),'actual usage')
+  previewMode=2;go(6,0,0);openBatch()
+  el('bk').value='月度绿电交易';kindChange(true)
+  check(formBatch().period==='月度','new monthly default')
+  el('bc').value='合成绿电';el('br').value=Array(24).fill('31').join(' ')
+  submitBatch()
+  openBatch(0)
+  check(el('monthlyGreenScope').value==='月度','draft scope')
+  el('batchDialog').close()
+  previewPosting(0);el('verified').checked=true;el('commitPosting').click()
+  check(months[0][3]===3720&&months[0][8]===-1720.872,'monthly only')
+  restoreBackup(JSON.parse(JSON.stringify(snapshot(id))),id)
+  check(batchList[0].period==='月度'&&months[0][3]===3720,'monthly restore')
+  previewPosting(0);el('verified').checked=true;el('commitPosting').click()
+  check(!batchList[0].posted&&batchList[0].period==='月度'&&months[0][8]===-976.872,'monthly reversal')
+  openBatch(0)
+  el('monthlyGreenScope').value='年度';submitBatch()
+  openBatch(0)
+  check(el('monthlyGreenScope').value==='年度','saved explicit annual scope')
+  el('batchDialog').close()
+  storeBatches([])
   go(3,0,0);applyPlan('fill')
+  check(plan[0][0]===-2&&days[0][2][0]===2&&months[0][9]===1488,'fixed mechanism')
+  check(roll([0])[7]===0,'plan after gap')
+  applyPlan('undo')
+  check(plan[0][0]===0,'undo plan')
+  plan[0][0]=-2;saveDraft()
   tradeAdapters.set('test',()=>[{code:'合成测试',month:0,kind:kinds[0],start:1,end:31,side:'买入',contract:'',raw:Array(24).fill('31').join(' '),posted:true}])
+  tradeAdapters.set('green',()=>[{code:'合成月绿',month:0,kind:'月度绿电交易',start:1,end:1,side:'买入',raw:Array(24).fill('1').join(' ')}])
+  const [greenPreview]=await previewTradeFile('green',null)
+  check(greenPreview.draft.period==='月度','adapter scope')
   const [{draft}]=await previewTradeFile('test',null)
   check(!draft.posted&&!batchList.length,'preview only')
   storeBatches([draft])
   const {next,state}=postingChange(0,false,'')
   storeBatches(next);installLedger(state)
   restoreBackup(snapshot(id),id)
+  await testLoads(check)
  }else{
-  check(batchList[0].code==='合成测试'&&months[0][8]===0&&plan[0][0]===-2&&storage().getItem(previousKey),'restart')
+  check(ledger.hasForecast&&ledger.actual[0][0]===0&&ledger.actual[1]===null,'loads restart')
+  check(months[1][6]===12&&days[31][0][0]===12,'monthly restart')
+  check(batchList[0].code==='合成测试'&&months[0][8]===-1720.872&&plan[0][0]===-2&&storage().getItem(previousKey),'restart')
   const {next,state}=postingChange(0,true,'')
   storeBatches(next);installLedger(state)
-  check(months[0][8]===744&&months[0][9]===1488,'reversal')
+  check(months[0][8]===-976.872&&months[0][9]===1488,'reversal')
  }
  chrome.webview.postMessage('pass')
 }

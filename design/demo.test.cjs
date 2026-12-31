@@ -10,15 +10,15 @@ context.window=context;context.self=context;for(const [,code] of html.matchAll(/
 vm.runInContext(`
 assert.equal(view,5);assert(el('sourceLabel').textContent.includes('合成演示数据'))
 assert.equal(days.length,365)
-assert.equal(months[0][8],744);assert.equal(months[0][9],1488)
+assert.equal(months[0][8],-976.872);assert.equal(months[0][9],-232.872)
 for(let i=0;i<7;i++)go(i)
 const b={code:'DEMO',month:0,kind:kinds[0],start:1,end:31,side:'买入',contract:'',raw:Array(24).fill('31').join(' '),cancelled:false}
 storeBatches([b])
 for(const reverse of [false,true]){
  const {next,state}=postingChange(0,reverse,'')
  storeBatches(next);installLedger(state)
- assert.equal(months[0][8],reverse?744:0)
- assert.equal(months[0][9],reverse?1488:744)
+ assert.equal(months[0][8],reverse?-976.872:-1720.872)
+ assert.equal(months[0][9],reverse?-232.872:-976.872)
 }
 `,context)
 vm.runInContext(`
@@ -33,7 +33,7 @@ assert(el('excelStatus').textContent.includes('候选 1 笔'))
 el('saveExcel').onclick()
 assert.equal(batchList.length,2)
 assert.equal(batchList[1].source.row,2)
-assert.equal(months[0][8],744)
-assert.equal(postingChange(1,false,'').state.monthly[0][8],1488)
+assert.equal(months[0][8],-976.872)
+assert.equal(postingChange(1,false,'').state.monthly[0][8],-232.872)
 console.log('Full demo passed')
 })().catch(e=>{console.error(e.message);throw e})`,context)

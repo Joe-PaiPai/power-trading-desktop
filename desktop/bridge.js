@@ -21,8 +21,8 @@ async function previewTradeFile(format,bytes){
  const drafts=await adapter(bytes)
  if(!Array.isArray(drafts))throw Error('需要批次草稿列表')
  const seen=new Set()
- return drafts.map(({code,kind,side,contract='',month,start,end,raw})=>{
-  const draft={code,kind,side,contract,month,start,end,raw,cancelled:false,posted:false}
+ return drafts.map(({code,kind,side,contract='',month,start,end,raw,period,limit})=>{
+  const draft={code,kind,side,contract,month,start,end,raw,...(kind==='月度绿电交易'?{period:period??'月度'}:{}),...(side==='转出'?{limit}:{}),cancelled:false,posted:false}
   const warning=checkBatch(draft,-1)
   const key=JSON.stringify([month,kind,code.trim().toUpperCase()])
   if(seen.has(key))throw Error('文件内批次重复')

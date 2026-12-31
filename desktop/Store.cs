@@ -17,7 +17,29 @@ public sealed class Store {
     internal Store(string path,string reference) {
         source=reference;
         if(sqlite3_open16(path,out db)!=0) throw new Exception("无法打开本地数据库");
+        Run("CREATE TABLE IF NOT EXISTS monthly(id INTEGER PRIMARY KEY,month INTEGER,stamp TEXT,payload TEXT)");
         Run("CREATE TABLE IF NOT EXISTS records(id INTEGER PRIMARY KEY, value TEXT NOT NULL)");
+    }
+    // Append-only monthly snapshots. One SQLite statement commits each version.
+    // Streams 0-11 hold monthly contracts, 12 annual forecasts, 13 actual loads.
+    static void Month(int month){if(month<0||month>13)throw new ArgumentException();}
+    public string Versions(int month){
+        Month(month);
+        return Run("SELECT group_concat(label,'|') FROM (SELECT id||','||coalesce(stamp,'-') AS label FROM monthly WHERE month="+month+" ORDER BY id DESC)")??"";
+    }
+    public string Snapshot(int month,int version){
+        Month(month);
+        string filter=version==0?"":" AND id="+version;
+        string raw=Run("SELECT payload FROM monthly WHERE month="+month+filter+" ORDER BY id DESC LIMIT 1");
+        if(raw==null&&version!=0)throw new Exception("找不到历史版本");
+        return raw==null?"":Encoding.UTF8.GetString(Convert.FromBase64String(raw));
+    }
+    public void AppendMonth(int month,int prior,string data){
+        Month(month);
+        string last=Run("SELECT coalesce(max(id),0) FROM monthly WHERE month="+month);
+        if(last!=prior.ToString())throw new Exception("版本已变化，请重新预览");
+        string payload=Convert.ToBase64String(Encoding.UTF8.GetBytes(data));
+        Run("INSERT INTO monthly(month,stamp,payload) VALUES("+month+",'"+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture)+"','"+payload+"')");
     }
     internal void Close(){sqlite3_close(db);}
     string Run(string sql){

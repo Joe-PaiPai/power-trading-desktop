@@ -6,7 +6,7 @@ body{min-width:980px}td,th{padding:9px 10px}tr.active{background:#ddf3ef}.scroll
 <main><header><b>电衡　 /　广西售电　 /　2027 年</b><span id="sourceLabel" class="end tag">第三方参考数据 · 单户代理</span><a target="_blank" rel="noopener" href="../data/规则试算.html">规则试算 ↗</a><a target="_blank" rel="noopener" href="../data/签约比例拆解.html">比例拆解 ↗</a><button onclick="showBackup()">备份与恢复</button><span id="saveState" class="muted"></span></header>
 <article><section><h1 id="heading">交易汇总</h1><div class="tabs" id="tabs"></div><div class="end" id="pick"></div></section>
 <div id="cards" class="cards"></div><div class="box"><div class="tools"><h2 id="title"></h2><span id="hint" class="muted"></span><span class="end muted">电量沿用原表单位</span></div><div id="chart"></div><div id="sheet"></div><div class="note" id="notes"></div></div>
-<div class="box note">橙色正差额为不足，蓝色负差额为富余。年度达到 75% 即达标，超额不处罚。签约测算以月预计用电为基准，滚撮按逐时预测扣减中长期及机制电量。两类差额不可相加。<br>入账后请复核已有计划，系统不会将成交自动从计划中扣除。计划仅供分时试算，切换视图会保留，自动保存到当前浏览器本地。规则试算及比例拆解仅展示原始参考数据，不含本地入账。</div></article></main><dialog id="batchDialog" style="width:860px;max-width:92vw;max-height:90vh"></dialog><script src="vendor/exceljs.min.js"></script><script src="import-annual.js"></script><script src="annual-excel.js"></script><script src="import-ui.js"></script><script src="backup.js"></script><script src="ledger.js"></script><script src="../data/reference.js"></script><script>const num=x=>x==null?'—':x.toLocaleString('zh-CN',{maximumFractionDigits:4}),el=id=>document.getElementById(id)
+<div class="box note">橙色正差额为不足，蓝色负差额为富余。年度达到 75% 即达标，超额不处罚。签约测算以月预计用电为基准，月净差额按全月逐时预测合计扣减持仓和机制综合量。两类差额不可相加。<br>入账后请复核已有计划，系统不会将成交自动从计划中扣除。计划仅供分时试算，切换视图会保留，自动保存到当前浏览器本地。规则试算及比例拆解仅展示原始参考数据，不含本地入账。</div></article></main><dialog id="batchDialog" style="width:860px;max-width:92vw;max-height:90vh"></dialog><script src="vendor/exceljs.min.js"></script><script src="import-annual.js"></script><script src="annual-excel.js"></script><script src="import-ui.js"></script><script src="backup.js"></script><script src="ledger.js"></script><script src="../data/reference.js"></script><script>const num=x=>x==null?'—':x.toLocaleString('zh-CN',{maximumFractionDigits:4}),el=id=>document.getElementById(id)
 function grid(head,body){return '<div class="scroll"><table><thead><tr>'+head.split(' ').map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table></div>'}
 function cell(v,color=false){return '<td class="'+(color?(v>0?'buy':v<0?'sell':''):'')+'">'+num(v)+'</td>'}
 
@@ -30,19 +30,28 @@ function saveDraft(){
  storage().setItem(draftKey,text);savedPlanRaw=text;el('saveState').textContent='草稿已保存在本机'}
  catch{el('saveState').textContent='未保存 · 仅本次有效'}
 }
-let after=true
+
 function openHour(j,i){
  go(3,m,j)
  const input=el('sheet').querySelectorAll('input')[i]
  input.focus();input.select();input.scrollIntoView({block:'center'})
 }
+let after=true
 function matrix(){
+ if(ledger.hasCurve)return curveMatrix()
+ el('title').textContent='全月分时缺口'
+ el('hint').textContent='等待分时机制电量'
+ el('sheet').innerHTML='<p class="note">月度比例不分摊到小时。分时缺口待核对，可手动编辑计划。</p><button onclick="go(3,m,d)">打开交易计划</button>'
+ el('sheet').innerHTML+=grid('日期 '+range(0,24).map(h=>h+'时').join(' '),range(months[m][10],months[m][11]).map((j,k)=>'<tr><td>'+(k+1)+' 日</td>'+range(0,24).map(h=>'<td><button aria-label="'+(k+1)+' 日 '+h+' 时缺口待核对，编辑计划" onclick="openHour('+j+','+h+')">—</button></td>').join('')+'</tr>').join(''))
+ el('notes').textContent=''
+}
+function curveMatrix(){
  const list=range(months[m][10],months[m][11])
  const gap=(j,i)=>days[j][3][i]-(after?plan[j][i]:0)
  const peak=Math.max(1,...list.flatMap(j=>days[j][3].map((g,i)=>Math.abs(g),0)),...list.flatMap(j=>days[j][3].map((g,i)=>Math.abs(g-plan[j][i]))))
  const all=list.flatMap(j=>range(0,24).map(i=>gap(j,i)))
  const buy=sum(all.map(v=>Math.max(v,0))),sell=sum(all.map(v=>Math.max(-v,0)))
- el('title').textContent='全月分时缺口'
+ el('title').textContent='全月分时缺口 · 含内置机制估算'
  el('hint').innerHTML='<button onclick="after=!after;matrix()">切换至计划'+(after?'前':'后')+'</button>　计划'+(after?'后':'前')+'　缺电 '+num(buy)+'　超买 '+num(sell)
  el('sheet').innerHTML='<div class="matrix">'+grid('日期 '+range(0,24).map(i=>String(i).padStart(2,'0')).join(' '),list.map((j,k)=>'<tr><td>'+(k+1)+' 日</td>'+range(0,24).map(i=>{
  const v=gap(j,i),alpha=Math.min(.78,.08+.7*Math.abs(v)/peak)
@@ -52,6 +61,11 @@ function matrix(){
 }
 function range(start,n){return Array.from({length:n},(_,i)=>start+i)}
 function roll(list){
+ if(ledger.hasCurve)return curveRoll(list)
+ const total=k=>sum(list.map(j=>sum(days[j][k])))
+ return [total(1),total(0),null,null,null,null,sum(list.map(j=>sum(plan[j]))),null]
+}
+function curveRoll(list){
  const hours=list.flatMap(j=>days[j][3].map((g,i)=>[g,plan[j][i]]))
  const total=k=>sum(list.map(j=>sum(days[j][k])))
  return [total(1),total(0),total(2),sum(hours.map(([g])=>Math.max(g,0))),sum(hours.map(([g])=>Math.max(-g,0))),total(3),sum(hours.map(x=>x[1])),sum(hours.map(([g,p])=>g-p))]
@@ -61,22 +75,22 @@ function edit(i,input){
  if(!input.checkValidity()){input.reportValidity();return}
  plan[d][i]=Number(input.value);saveDraft()
  if(undo&&undo.day===d){undo=null;el('undoButton')?.remove()}
- input.parentNode.nextElementSibling.outerHTML=cell(days[d][3][i]-plan[d][i],true)
+ input.parentNode.nextElementSibling.outerHTML=cell(ledger.hasCurve?days[d][3][i]-plan[d][i]:null,true)
  topCards()
 }
 function topCards(){
  const list=(view===3||view===5)?[d]:(view===2||view===4)?range(months[m][10],months[m][11]):range(0,365)
  const a=roll(list)
- const values=view===0?['年度达标月数','月度不足月数','月度不足合计','中长期合计','机制综合量']:['分时缺电','分时超买','滚撮净差额','计划净量','计划后净差额']
- const nums=view===0?[months.filter(x=>x[3]+x[7]>=x[1]*.75).length,months.filter(x=>x[8]>0).length,sum(months.map(x=>Math.max(x[8],0))),a[1],a[2]]:a.slice(3)
+ const values=view===0?['年度达标月数','月度不足月数','月度不足合计','中长期合计','签约机制量']:['分时缺电','分时超买','滚撮净差额','计划净量','计划后净差额']
+ const nums=view===0?[months.filter(x=>x[1]>0&&x[3]+x[7]>=x[1]*.75).length,months.filter(x=>x[8]>0).length,sum(months.map(x=>Math.max(x[8],0))),a[1],sum(months.map(x=>x[7]))]:a.slice(3)
  el('cards').innerHTML=values.map((k,i)=>'<div class="card">'+k+'<strong>'+num(nums[i])+'</strong></div>').join('')
 }
 
 const icons=['M3 20V10h4v10zm7 0V4h4v16zm7 0V7h4v13z','M3 4h18v17H3zM3 10h18M9 10v11M15 10v11M3 15h18','M4 17l13-13 4 4-13 13H4zM14 7l4 4','M12 16V3m-6 6 6-6 6 6M4 15v6h16v-6','M3 4h18v16H3zM3 9h18M3 14h18M9 4v16','M3 12l6 6L21 5','M3 4h18v16H3zM3 9h18M3 14h18M10 9v11']
 const menu=[[5,'分时持仓',0],[4,'全月缺口',1],[0,'交易汇总',6],[3,'交易计划',2],[2,'购电与负荷',5],[6,'导入核对',3],[1,'交易品种',4]]
 function hourly(){
- const [pos,load,mech,gap]=days[d], series=pos.map((v,i)=>v+mech[i])
- const max=Math.max(10,Math.ceil(Math.max(...load,...series,...mech)/10)*10)
+ const [pos,load,mech,gap]=days[d], series=pos.map((v,i)=>ledger.hasCurve?v+mech[i]:null)
+ const max=Math.max(10,Math.ceil(Math.max(...load,...pos,...series,...mech)/10)*10)
  const min=Math.min(0,...pos),y=v=>202-(v-min)/(max-min)*176,x=i=>60+i*39
  let svg=''
  for(let j=0;j<=4;j++){
@@ -84,13 +98,13 @@ function hourly(){
  svg+='<path stroke="#e4ebf1" d="M38 '+y(v)+'H982"/><text x="30" text-anchor="end" y="'+(y(v)+4)+'">'+num(v)+'</text>'
  }
  load.forEach((v,i)=>{
- svg+='<g><title>'+i+':00　预测 '+num(v)+'　含机制 '+num(series[i])+'　缺口 '+num(gap[i])+'</title><rect x="'+(x(i)-12)+'" y="'+y(Math.max(0,pos[i]))+'" width="24" height="'+Math.abs(y(0)-y(pos[i]))+'" fill="#28639e"/><rect x="'+(x(i)-12)+'" y="'+y(Math.max(0,pos[i])+mech[i])+'" width="24" height="'+(y(0)-y(mech[i]))+'" fill="#46b6a8"/><text x="'+x(i)+'" y="222" text-anchor="middle">'+i+'</text></g>'
+ svg+='<g><title>'+i+':00　预测 '+num(v)+'　持仓 '+num(pos[i])+(ledger.hasCurve?'　机制估算 '+num(mech[i])+'　缺口 '+num(gap[i]):'　机制待核对')+'</title><rect x="'+(x(i)-12)+'" y="'+y(Math.max(0,pos[i]))+'" width="24" height="'+Math.abs(y(0)-y(pos[i]))+'" fill="#28639e"/>'+(ledger.hasCurve?'<rect x="'+(x(i)-12)+'" y="'+y(Math.max(0,pos[i])+mech[i])+'" width="24" height="'+(y(0)-y(mech[i]))+'" fill="#46b6a8"/>':'')+'<text x="'+x(i)+'" y="222" text-anchor="middle">'+i+'</text></g>'
  })
  el('chart').innerHTML='<svg viewBox="0 0 1000 240">'+svg+'<polyline fill="none" stroke="#16263a" stroke-width="3" points="'+load.map((v,i)=>x(i)+','+y(v)).join(' ')+'"/></svg>'
- el('hint').innerHTML='<span style="color:#28639e">■ 中长期</span>　<span style="color:#16887e">■ 机制电量</span>　━ 预测负荷　<button class="primary" onclick="go(3,m,d)">制定当天计划</button>'
+ el('hint').innerHTML='<span style="color:#28639e">■ 中长期</span>　<span style="color:#116d65">'+(ledger.hasCurve?'■ 内置机制估算':'机制待核对')+'</span>　━ 预测负荷　<button class="primary" onclick="go(3,m,d)">制定当天计划</button>'
  el('title').textContent='24 小时持仓构成'
- el('sheet').innerHTML=grid('时段 用户预测 中长期 机制电量 含机制合计 滚撮差额 计划净量 计划后差额',range(0,24).map(i=>'<tr><td>'+String(i).padStart(2,'0')+':00</td>'+[load[i],pos[i],mech[i],series[i],gap[i],plan[d][i],gap[i]-plan[d][i]].map((v,k)=>cell(v,k===4||k===6)).join('')+'</tr>').join(''))
- el('notes').textContent='按时段起始时间展示。中长期分时合计已包含成交明细，' + (ledger.mechanism.has(m)?'机制量来自本地入账。':'机制量来自参考估算。')+'计划不改变已成交量。'
+ el('sheet').innerHTML=grid('时段 用户预测 实际负荷 实测减预测 中长期 机制电量 含机制合计 滚撮差额 计划净量 计划后差额',range(0,24).map(i=>'<tr><td>'+String(i).padStart(2,'0')+':00</td>'+[load[i],ledger.actual[d]?.[i],ledger.actual[d]?ledger.actual[d][i]-load[i]:null,pos[i],mech[i],series[i],gap[i],plan[d][i],ledger.hasCurve?gap[i]-plan[d][i]:null].map(v=>cell(v)).join('')+'</tr>').join(''))
+ el('notes').textContent=ledger.hasCurve?'分时机制电量来自 2027 年内置均分估算表，仅供参考。滚撮差额为预测减持仓再减机制。':'机制综合电量按月测算，分时数据待核对。持仓包含多日直接交易和多日绿电，不含机制。'
  const a=roll([d])
  el('cards').innerHTML=['用户预测','中长期持仓','机制综合量','滚撮净差额','计划后净差额'].map((k,i)=>'<div class="card">'+k+'<strong>'+num(a[[0,1,2,5,7][i]])+'</strong></div>').join('')
 }
@@ -147,7 +161,8 @@ function demoCurve(){
  annualForm()
 
 }
-const kinds=['年度集中竞价','年度双边协商','年度滚动撮合','多月集中竞价','多月滚动撮合','月内滚动撮合','月度合同转让','月内合同转让','绿色电力','机制综合电量']
+const currentKinds=Object.keys(products2027)
+const kinds=currentKinds.concat(Object.keys(legacyProducts))
 const batchKey='dianheng:gx:2027:single:batches:v1'
 let reference,ledger
 let batchList=[],batchFilter='',batchError='',editing=-1
@@ -156,19 +171,20 @@ const options=list=>list.map(x=>'<option>'+x+'</option>').join('')
 function directions(kind){
  if(kind==='机制综合电量')return ['计入']
  if(kind.includes('转让'))return ['转入','转出']
- return ['买入','卖出']
+ return products2027[kind]?.[2]?['买入']:['买入','卖出']
 }
 function batchValue(b){
+ if(b.kind==='月度绿电交易')monthlyGreenScope(b)
  if(!kinds.includes(b.kind)||!directions(b.kind).includes(b.side))throw Error('请核对品种与方向。')
  const count=months[b.month][11]
  if(!Number.isInteger(b.start)||!Number.isInteger(b.end)||b.start<1||b.end>count||b.start>b.end)throw Error('请核对交割日范围。')
- const annual=b.kind.startsWith('年度'), mech=b.kind==='机制综合电量'
+ const annual=b.kind.startsWith('年度')&&!b.kind.includes('转让'), mech=b.kind==='机制综合电量'
  if((annual||mech)&&(b.start!==1||b.end!==count))throw Error('该品种按整月录入。')
  if(!b.raw.trim())throw Error(mech?'请输入机制综合月电量。':'请粘贴 24 个时段的电量。')
  let amounts
  if(mech){
   if(!/^[0-9]+(\.[0-9]{1,4})?$/.test(b.raw.trim()))throw Error('请输入非负月总量，最多四位小数。')
-  amounts=distribute(parseCurve(Array(24).fill(b.raw.trim()).join('\t'))[0],24)
+  return {total:parseCurve(Array(24).fill(b.raw.trim()).join('\t'))[0]/10000}
  }else amounts=parseCurve(b.raw)
  const n=b.end-b.start+1
  const sign=['卖出','转出'].includes(b.side)?-1:1
@@ -210,15 +226,15 @@ function batchPage(){
  const active=entries.filter(({b})=>!b.cancelled&&!b.posted)
  const posted=entries.filter(({b})=>b.posted)
  const mr=months[m],original=reference.months[m]
- el('chart').innerHTML='<div class="note">全月持仓（全部品种）　原表 '+num(original[6])+'　＋　本地净增 '+num(mr[6]-original[6])+'　＝　中长期合计 <b>'+num(mr[6])+'</b>　　机制综合量 '+num(mr[7])+(ledger.mechanism.has(m)?'（本地替换）':'（原表估算）')+'　　滚撮净差额 '+num(mr[9])+'</div>'
- const totals=active.map(({b})=>batchValue(b).total)
- const mech=sum(active.map(({b})=>b.kind==='机制综合电量'?batchValue(b).total:0))
- el('cards').innerHTML=[['有效草稿',active.length],['买入及转入',sum(totals.filter(x=>x>0))-mech],['卖出及转出',-sum(totals.filter(x=>x<0))],['机制综合量',mech],['草稿净量（含机制）',sum(totals)]].map(([k,v])=>'<div class="card">'+k+'<strong>'+num(Math.abs(v)<1e-8?0:v)+'</strong></div>').join('')
+ el('chart').innerHTML='<div class="note">全月持仓（全部品种）　参考 '+num(original[6])+'　＋　净变化 '+num(mr[6]-original[6])+'　＝　中长期合计 <b>'+num(mr[6])+'</b>　　机制综合量 '+num(mr[7])+ '（签约口径）'+'　　滚撮净差额 '+num(mr[9])+'</div>'
+ const totals=active.filter(({b})=>b.kind!=='机制综合电量').map(({b})=>batchValue(b).total)
+
+ el('cards').innerHTML=[['有效草稿',active.length],['买入及转入',sum(totals.filter(x=>x>0))],['卖出及转出',-sum(totals.filter(x=>x<0))],['全月机制综合量',mr[7]],['草稿净量',sum(totals)]].map(([k,v])=>'<div class="card">'+k+'<strong>'+num(Math.abs(v)<1e-8?0:v)+'</strong></div>').join('')
  el('title').textContent=(m+1)+' 月批次 · 已入账 '+posted.length+' 笔'
- el('hint').innerHTML='<select aria-label="筛选品种" id="filterKind" onchange="batchFilter=this.value;batchPage()"><option value="">全部品种</option>'+options(kinds)+'</select> <button class="primary" onclick="openBatch()">＋ 新建批次</button>'
+ el('hint').innerHTML='<select aria-label="筛选品种" id="filterKind" onchange="batchFilter=this.value;batchPage()"><option value="">全部品种</option>'+options([...new Set([...currentKinds,...batchList.map(b=>b.kind)])])+'</select> <button class="primary" onclick="openBatch()">＋ 新建批次</button>'
  el('filterKind').value=batchFilter
- el('sheet').innerHTML=entries.length?grid('编号 品种 方向 交割日 净电量 状态 操作',entries.map(({b,i})=>'<tr><td>'+escapeText(b.code)+'</td>'+cell(b.kind)+cell(b.side)+cell(b.start+'–'+b.end+' 日')+cell(batchValue(b).total)+cell(b.posted?'已入账':b.cancelled?'已撤销':'草稿')+'<td><button onclick="openBatch('+i+')">'+(b.posted||b.cancelled?'查看':'修改')+'</button> '+(b.posted?'':'<button onclick="toggleBatch('+i+')">'+(b.cancelled?'恢复':'撤销')+'</button> ')+(b.cancelled?'':'<button class="'+(b.posted?'':'primary')+'" onclick="previewPosting('+i+')">'+(b.posted?'冲销':'入账预览')+'</button>')+'</td></tr>').join('')):'<div class="steps"><p>当前月份和品种暂无批次。新建后可核对逐日分解、修改或撤销。</p></div>'
- el('notes').textContent=batchError||'上方仅统计筛选内草稿。入账后更新本机持仓，修改前请先冲销。计划不自动扣减。规则试算、比例拆解链接仍使用原始参考表。'
+ el('sheet').innerHTML=entries.length?grid('编号 品种 考核归属 方向 交割日 净电量 状态 操作',entries.map(({b,i})=>'<tr><td>'+escapeText(b.code)+'</td>'+cell(b.kind)+cell(scopeText(b.kind,b))+cell(b.side)+cell(b.start+'–'+b.end+' 日')+cell(batchValue(b).total)+cell(b.posted?(b.kind==='机制综合电量'?'旧记录 · 不计入':'已入账'):b.cancelled?'已撤销':'草稿')+'<td><button onclick="openBatch('+i+')">'+(b.posted||b.cancelled?'查看':'修改')+'</button> '+(b.posted?'':'<button onclick="toggleBatch('+i+')">'+(b.cancelled?'恢复':'撤销')+'</button> ')+(b.cancelled?'':'<button class="'+(b.posted?'':'primary')+'" onclick="previewPosting('+i+')">'+(b.posted?'冲销':'入账预览')+'</button>')+'</td></tr>').join('')):'<div class="steps"><p>当前月份和品种暂无批次。新建后可核对逐日分解、修改或撤销。</p></div>'
+ el('notes').textContent=batchError||'机制量按全月计算，草稿净量不含机制。入账后更新本机持仓，修改前请先冲销。计划不自动扣减。规则试算、比例拆解链接仍使用原始参考表。'
 }
 function toggleBatch(i){
  if(batchList[i].posted)return
@@ -231,16 +247,18 @@ function toggleBatch(i){
 }
 function openBatch(i=-1,fromPreview=false){
  editing=i
- const b=batchList[i]||{code:'',kind:fromPreview?kinds[0]:batchFilter||kinds[0],start:1,end:months[m][11],contract:'',raw:fromPreview?curves[m]:''}
+ const b=batchList[i]||{code:'',kind:fromPreview?kinds[0]:(products2027[batchFilter]?batchFilter:kinds[0]),start:1,end:months[m][11],contract:'',raw:fromPreview?curves[m]:''}
  const box=el('batchDialog')
  box.innerHTML='<section><h2>2027 年 '+(m+1)+' 月 · '+(b.posted?'已入账批次':b.cancelled?'已撤销批次':i<0?'新建批次':'修改批次')+'</h2><button class="end" onclick="el(&quot;batchDialog&quot;).close()">关闭</button></section>'+
- '<fieldset id="batchFields"><section><label>批次编号 <input id="bc" type="text" maxlength="80" style="width:175px;text-align:left"></label><label>品种 <select id="bk" onchange="kindChange(true)">'+options(kinds)+'</select></label><select aria-label="方向" id="bs"></select></section>'+
+ '<fieldset id="batchFields"><section><label>批次编号 <input id="bc" type="text" maxlength="80" style="width:175px;text-align:left"></label><label>品种 <select id="bk" onchange="kindChange(true)">'+options(currentKinds.includes(b.kind)?currentKinds:[b.kind,...currentKinds])+'</select></label><select aria-label="方向" id="bs"></select></section>'+
  '<section><label>起始日 <select id="bf">'+options(range(1,months[m][11]))+'</select></label><label>结束日 <select id="be">'+options(range(1,months[m][11]))+'</select></label><label id="orig">原合同号 <input type="text" id="bo" maxlength="100" style="width:165px"></label></section>'+
- '<label id="curveLabel" for="br"></label><textarea id="br" rows="3"></textarea></fieldset><div class="tools"><b id="batchResult"></b><button class="primary end" id="saveBatch" onclick="submitBatch()">保存草稿</button></div><div id="allocation"></div>'
- for(const [id,value] of Object.entries({bc:b.code,bk:b.kind,bf:b.start,be:b.end,bo:b.contract,br:b.raw}))el(id).value=value
+ '<label id="monthlyGreenLabel" hidden>月度绿电考核归属 <select id="monthlyGreenScope"><option value="月度">仅月度（90%）</option><option value="年度">年度和月度（75% 和 90%）</option></select></label><div class="note" id="scope"  role="status"></div><label id="capLabel" hidden>原合同初始可转额度（不扣本机已转出，交割范围每天一行，每行 24 个时段）<textarea id="cap" rows="3"></textarea></label><label id="curveLabel"  for="br"></label><textarea id="br" rows="3"></textarea></fieldset><div class="tools"><b id="batchResult" role="status"></b><button class="primary end" id="saveBatch" onclick="submitBatch()">保存草稿</button></div><div id="allocation"></div>'
+ for(const [id,value] of Object.entries({bc:b.code,bk:b.kind,bf:b.start,be:b.end,bo:b.contract,br:b.raw,cap:b.limit||''}))el(id).value=value
+ el('monthlyGreenScope').value=i>=0&&b.kind==='月度绿电交易'?monthlyGreenScope(b):'月度'
  kindChange(false);el('bs').value=b.side||directions(b.kind)[0]
  el('batchFields').disabled=!!(b.cancelled||b.posted)
  el('saveBatch').hidden=!!(b.cancelled||b.posted)
+ for(const id of ['bo','bf','be'])el(id).oninput=()=>{el('cap').value=''}
  el('batchFields').oninput=batchPreview
  el('batchFields').onchange=batchPreview
  batchPreview()
@@ -252,27 +270,36 @@ function openBatch(i=-1,fromPreview=false){
  if(b.history?.length){
   const history=document.createElement('div')
   history.className='note'
-  history.textContent=b.history.map(h=>new Date(h.time).toLocaleString('zh-CN')+' '+h.action+' · '+h.code+' · '+h.kind+' '+(h.period||'')+' '+h.side+' '+num(h.total)).join('　/　')
+  history.textContent=b.history.map(h=>new Date(h.time).toLocaleString('zh-CN')+' '+h.action+' · '+h.code+' · '+h.kind+' '+(h.kind==='月度绿电交易'?(h.period==='月度'?'仅月度':'年度和月度'):(h.period||''))+' '+h.side+' '+num(h.total)).join('　/　')
   box.appendChild(history)
  }
  box.showModal()
 }
 function kindChange(reset){
- const k=el('bk').value,mech=k==='机制综合电量',whole=mech||k.startsWith('年度')
+ const k=el('bk').value,mech=k==='机制综合电量',whole=mech||(k.startsWith('年度')&&!k.includes('转让'))
  el('bs').innerHTML=options(directions(k))
+ el('monthlyGreenLabel').hidden=k!=='月度绿电交易'
+ if(reset){el('cap').value='';el('monthlyGreenScope').value='月度'}
  el('orig').hidden=!k.includes('转让')
  el('bf').disabled=el('be').disabled=whole
  if(whole){el('bf').value=1;el('be').value=months[m][11]}
- el('curveLabel').textContent=mech?'当月机制综合总量（已含核电时勿重复输入，按 24 时段及天数均分估算）':'粘贴 00:00–23:00 各时段在交割范围内的总量，按日均分。逐日曲线请选择同一天。'
+ el('curveLabel').textContent=mech?'历史机制月总量（仅留档，不参与测算）':'粘贴 00:00–23:00 各时段在交割范围内的总量，按日均分。逐日曲线请选择同一天。'
  if(reset)batchPreview()
 }
 function formBatch(){
  const val=id=>el(id).value
- return {month:m,code:val('bc').trim(),kind:val('bk'),side:val('bs'),start:+val('bf'),end:+val('be'),contract:val('bk').includes('转让')?val('bo').trim():'',raw:val('br'),cancelled:false}
+ return {month:m,code:val('bc').trim(),kind:val('bk'),...(val('bk')==='月度绿电交易'?{period:val('monthlyGreenScope')}:{}),side:val('bs'),start:+val('bf'),end:+val('be'),contract:val('bk').includes('转让')?val('bo').trim():'',raw:val('br'),...(val('bs')==='转出'?{limit:val('cap')}:{}),cancelled:false}
 }
 function batchPreview(){
  const b=formBatch()
+ el('scope').textContent=scopeText(b.kind,b)
+ el('capLabel').hidden=b.side!=='转出'
  try{
+  if(b.kind==='机制综合电量'){
+   el('batchResult').textContent='旧机制量仅留档，按月比例计算，分时待核对。'
+   el('allocation').innerHTML=''
+   return
+  }
   const {total,n,split,sign}=batchValue(b)
   el('batchResult').textContent='净量 '+num(total)+'　·　'+n+' 天　·　'+n*24+' 个时段'
   el('allocation').innerHTML=grid('日期 日合计 '+range(0,24).map(i=>String(i).padStart(2,'0')).join(' '),range(0,n).map(j=>{
@@ -284,7 +311,9 @@ function batchPreview(){
 function submitBatch(){
  try{
   if(editing>=0&&(batchList[editing].posted||batchList[editing].cancelled))return
-  const b=formBatch(),msg=checkBatch(b,editing)
+  const b=formBatch()
+  if(!products2027[b.kind])throw Error('请选择正式品种。')
+  const msg=checkBatch(b,editing)
   if(editing>=0&&batchList[editing].source)b.source={...batchList[editing].source,edited:true}
   if(editing>=0&&batchList[editing].history)b.history=batchList[editing].history
   if(msg&&!confirm(msg))return
@@ -297,24 +326,36 @@ function submitBatch(){
 function audit(){
  el('title').textContent='本地持仓逐月对账'
  el('hint').textContent='只读快照 · 未连接交易平台'
- el('sheet').innerHTML=grid('月份 原表持仓 本地净增 分时中长期 品种合计 分时预测 机制电量 滚撮净差额 检查',months.map((r,i)=>{
+ el('sheet').innerHTML=grid('月份 原表持仓 持仓净变化 分时中长期 品种合计 分时预测 机制电量 滚撮净差额 检查',months.map((r,i)=>{
  const a=roll(range(r[10],r[11])),t=rows[i][2]+sum(rows[i].slice(4))
- const ok=[a[1]-t,a[1]-r[6],a[0]-r[2],a[2]-r[7],a[5]-r[9],a[0]-a[1]-a[2]-a[5]].every(v=>Math.abs(v)<1e-6)
- return '<tr><td>'+(i+1)+' 月</td>'+[reference.months[i][6],a[1]-reference.months[i][6],a[1],t,a[0],a[2],a[5]].map(v=>cell(v)).join('')+cell(ok?'一致':'待核查')+'</tr>'
+ const ok=[a[1]-t,a[1]-r[6],a[0]-r[2],...(ledger.hasCurve?[a[2]-ledger.physical[i],a[5]-r[9]]:[])].every(v=>Math.abs(v)<1e-6)
+ return '<tr><td>'+(i+1)+' 月</td>'+[reference.months[i][6],a[1]-reference.months[i][6],a[1],t,a[0],ledger.physical[i],r[9]].map(v=>cell(v)).join('')+cell(ok?'一致':'待核查')+'</tr>'
  }).join(''))
- el('notes').textContent='一致仅表示参考表内部加总一致。实际用电与预测完全相同，未用于实测偏差分析。'
+ el('notes').textContent=ledger.hasCurve?'核对持仓、预测、内置分时机制估算及滚撮净差额。':'仅核对持仓和预测合计，月度机制量按比例估算，分时待核对。实际负荷独立保存，缺失日期不参与实测偏差。'
 }
 let undo=null,target=100
 function applyPlan(mode){
+ if(mode==='fill'&&(!ledger.hasCurve||!el('target').reportValidity()))return
  if(mode==='undo'){if(!undo||undo.day!==d)return;plan[d]=undo.values;undo=null}
  else{
- const input=el('target')
- if(mode==='fill'&&!input.reportValidity())return
  undo={day:d,values:plan[d].slice()}
- if(mode==='fill')target=Number(input.value)
+ if(mode==='fill')target=Number(el('target').value)
  plan[d]=days[d][3].map((g,i)=>mode==='clear'?0:Math.round((g+days[d][1][i]*(target/100-1))*10000)/10000)
  }
  saveDraft();render()
+}
+function dailyLoadRow(j){
+ const row=roll([j]),actual=ledger.actual[j]?sum(ledger.actual[j]):null
+ row.splice(1,0,actual,actual==null?null:actual-row[0])
+ return row
+}
+function actualTrial(){
+ const i=+el('trialMonth').value,usage=el('usage').valueAsNumber
+ const r=months[i],e=usage*mechanismBP[i]/10000
+ try{
+  const result=assessment(r[3]+e,ledger.eligible[i]+e,usage)
+  el('trialResult').textContent='按实际用电试算 · 机制 '+num(e)+' · 年度 '+pct((r[3]+e)/usage)+'（差额 '+num(result.a)+'） · 月度及以上 '+pct((ledger.eligible[i]+e)/usage)+'（差额 '+num(result.q)+'） · 倍数 '+result.factor
+ }catch(err){el('trialResult').textContent=err.message}
 }
 function render(){
  document.querySelector('nav').innerHTML=menu.map(([v,n,i])=>'<button class="'+(v===view?'on':'')+'" onclick="go('+v+',m,d)"><svg viewBox="0 0 24 24"><path d="'+icons[i]+'" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>'+n+'</button>').join('')
@@ -323,29 +364,40 @@ function render(){
 
  const names=['月度签约','交易品种','每日缺口','24 点计划','缺口热力图']
  el('tabs').innerHTML=view>=5?'':names.map((s,i)=>'<button class="'+(i===view?'primary':'')+'" onclick="go('+i+',m,d)">'+s+'</button>').join('')
- el('pick').innerHTML=view<2||(view===6&&(!previewMode||previewMode===3))?'全年 12 个月':'<select aria-label="月份" onchange="go(view,+this.value)">'+months.map((x,i)=>'<option value="'+i+'" '+(i===m?'selected':'')+'>'+x[0]+' 月</option>').join('')+'</select> '+(view===3||view===5?'<select aria-label="日期" onchange="go(view,m,+this.value)">'+range(months[m][10],months[m][11]).map((j,k)=>'<option value="'+j+'" '+(j===d?'selected':'')+'>'+(k+1)+' 日</option>').join('')+'</select>':'')
+ el('pick').innerHTML=view<2||(view===6&&(!previewMode||previewMode===3||previewMode===5))?'全年 12 个月':'<select aria-label="月份" onchange="go(view,+this.value)">'+months.map((x,i)=>'<option value="'+i+'" '+(i===m?'selected':'')+'>'+x[0]+' 月</option>').join('')+'</select> '+(view===3||view===5?'<select aria-label="日期" onchange="go(view,m,+this.value)">'+range(months[m][10],months[m][11]).map((j,k)=>'<option value="'+j+'" '+(j===d?'selected':'')+'>'+(k+1)+' 日</option>').join('')+'</select>':'')
  topCards()
  if(view===5){hourly();return}
  if(view===6){
- el('tabs').innerHTML='<button class="'+(!previewMode?'primary':'')+'" onclick="previewMode=false;render()">逐月对账</button><button class="'+(previewMode===true?'primary':'')+'" onclick="previewMode=true;render()">年度分解预览</button><button class="'+(previewMode===2?'primary':'')+'" onclick="previewMode=2;render()">批次管理</button>'+(globalThis.desktopStore?'':'<button class="'+(previewMode===3?'primary':'')+'" onclick="previewMode=3;render()">Excel 导入</button>')
- if(previewMode===3)excelImportPage();else if(previewMode===2)batchPage();else if(previewMode)annualForm();else audit()
+ el('tabs').innerHTML='<button class="'+(!previewMode?'primary':'')+'" onclick="previewMode=false;render()">逐月对账</button><button class="'+(previewMode===true?'primary':'')+'" onclick="previewMode=true;render()">年度分解预览</button><button class="'+(previewMode===2?'primary':'')+'" onclick="previewMode=2;render()">批次管理</button>'+(globalThis.desktopStore?'<button class="'+(previewMode===4?'primary':'')+'" onclick="previewMode=4;render()">总计划导入</button><button class="'+(previewMode===5?'primary':'')+'" onclick="previewMode=5;render()">负荷导入</button>':'<button class="'+(previewMode===3?'primary':'')+'" onclick="previewMode=3;render()">Excel 导入</button>')
+ if(previewMode===5)loadPage();else if(previewMode===4)monthlyPage();else if(previewMode===3)excelImportPage();else if(previewMode===2)batchPage();else if(previewMode)annualForm();else audit()
  return
 }
  if(view===4){matrix();return}
- el('title').textContent=['按月核对签约进度','按交易品种核对电量','逐日缺口与计划','逐时计划试算'][view]
- el('hint').textContent=view<2?'点击月份查看每日缺口':view===2?'点击日期进入 24 点计划':'计划正数为买入，负数为卖出，留空按零处理'
- if(view===3)el('chart').innerHTML=(ledger.active.some(b=>b.month===m&&b.start<=d-months[m][10]+1&&b.end>=d-months[m][10]+1)&&plan[d].some(v=>v!==0)?'<div class="note">当天有本地入账和计划。请核对计划是否已经成交，避免重复计算。</div>':'')+'<section><label>含机制目标覆盖率 <input type="number" required min="0" max="150" step="0.1" id="target" value="'+target+'"> %</label><button onclick="applyPlan(&quot;fill&quot;)">重算当天</button><button onclick="applyPlan(&quot;clear&quot;)">清空当天</button>'+(undo&&undo.day===d?'<button id="undoButton" onclick="applyPlan(&quot;undo&quot;)">撤销批量修改</button>':'')+'<span class="muted">日内试算，不调整签约门槛</span></section>'
- const heads=['交割月 月预计用电 年度成交 机制综合量 年度含机制 年度状态 中长期合计 签约计入量（不含机制） 签约含机制 90%差额 滚撮净差额','交割月 年度（不含另录绿电） 多月滚撮 多月竞价 月度转让 月内转让 月内滚撮 另录绿电 中长期合计 机制综合量 机制占比 含机制合计','日期 用户预测 中长期 机制综合量 分时缺电 分时超买 滚撮净差额 计划净量 计划后净差额','时段 用户预测 中长期 机制综合量 滚撮差额 申报系数 日前申报 计划净量 计划后差额']
+ el('title').textContent=['按月核对签约进度（预测）','按交易品种核对电量','逐日缺口与计划','逐时计划试算'][view]
+ el('hint').textContent=view<2?'点击月份查看每日持仓':view===2?'点击日期进入 24 点计划':'计划正数为买入，负数为卖出，留空按零处理'
+ if(view===3)el('chart').innerHTML=((globalThis.monthImports?.[m]||ledger.active.some(b=>b.month===m&&b.start<=d-months[m][10]+1&&b.end>=d-months[m][10]+1))&&plan[d].some(v=>v!==0)?'<div class="note">当天有本地入账和计划。请核对计划是否已经成交，避免重复计算。</div>':'')+'<section>'+(ledger.hasCurve?'<label>含机制目标覆盖率 <input type="number" required min="0" max="150" step="0.1" id="target" value="'+target+'"> %</label><button onclick="applyPlan(&quot;fill&quot;)">重算当天</button>':'<span>分时机制量待核对，暂不可自动重算</span>')+'<button onclick="applyPlan(&quot;clear&quot;)">清空当天</button>'+(undo&&undo.day===d?'<button id="undoButton" onclick="applyPlan(&quot;undo&quot;)">撤销批量修改</button>':'')+'<span class="muted">日内试算，不调整签约门槛</span></section>'
+ if(view===0)el('chart').innerHTML='<section oninput="el(&quot;trialResult&quot;).textContent=&quot;&quot;"><label>交割月 <select id="trialMonth">'+months.map((r,i)=>'<option value="'+i+'" '+(i===m?'selected':'')+'>'+r[0]+' 月</option>').join('')+'</select></label><label>实际用电量 <input id="usage" type="number" min="0" step="any"></label><button onclick="actualTrial()">试算</button><span class="muted">仅本次使用，不改变下表预测</span></section><p id="trialResult" role="status"></p>'
+ const heads=['交割月 月预计用电 年度成交 签约机制量 年度含机制 年度状态 75%差额 预测倍数 中长期合计 签约计入量（不含机制） 签约含机制 90%差额 滚撮净差额','交割月 年度基础成交 月度滚撮 月度竞价 月度转让 月内转让 多日直接 另录绿电 年度转让 中长期合计 持仓机制量 机制占比 含机制合计','日期 用户预测 实际负荷 实测减预测 中长期 机制综合量 分时缺电 分时超买 滚撮净差额 计划净量 计划后净差额','时段 用户预测 中长期 机制综合量 滚撮差额 申报系数 日前申报 计划净量 计划后差额']
  let body=''
  if(view<2)body=months.map((x,i)=>{
  const [mo,f,forecast,a,k,t,n,e,gap,net]=x
- const y=(a+e)/f
- return '<tr class="link '+(m===i?'active':'')+'" onclick="go(2,'+i+')"><td>'+mo+' 月</td>'+(view===0?cell(f)+cell(a)+cell(e)+cell(pct(y))+'<td class="'+(y>=.75?'good':'buy')+'">'+(y>=.75?'达标':'不足')+'</td>'+cell(n)+cell(ledger.eligible[i])+cell(pct((ledger.eligible[i]+e)/f))+cell(gap,true)+cell(net,true):[rows[i][2],...rows[i].slice(4),n,e,pct(e/f),n+e].map(v=>cell(v)).join(''))+'</tr>'
+ const y=(a+e)/f,check=f>0?assessment(a+e,ledger.eligible[i]+e,f):null
+ return '<tr class="link '+(m===i?'active':'')+'" onclick="go(2,'+i+')"><td>'+mo+' 月</td>'+(view===0?cell(f)+cell(a)+cell(e)+cell(check?pct(y):null)+cell(check?(check.a>0?'不足':'达标'):'待核对')+cell(check?.a,true)+cell(check?.factor)+cell(n)+cell(ledger.eligible[i])+cell(check?pct((ledger.eligible[i]+e)/f):null)+cell(gap,true)+cell(net,true):[rows[i][2],...rows[i].slice(4),n,ledger.physical[i],f?pct(ledger.physical[i]/f):null,n+ledger.physical[i]].map(v=>cell(v)).join(''))+'</tr>'
  }).join('')
- if(view===2)body=range(months[m][10],months[m][11]).map((j,k)=>'<tr class="link '+(j===d?'active':'')+'" onclick="go(3,m,'+j+')"><td>'+(k+1)+' 日</td>'+roll([j]).map((x,i)=>cell(x,i===5||i===7)).join('')+'</tr>').join('')
- if(view===3)body=range(0,24).map(i=>'<tr><td>'+String(i).padStart(2,'0')+':00</td>'+[1,0,2,3,4,5].map(k=>cell(days[d][k][i],k===3)).join('')+'<td><input aria-label="'+i+'时计划" type="number" step="any" value="'+plan[d][i]+'" oninput="edit('+i+',this)"></td>'+cell(days[d][3][i]-plan[d][i],true)+'</tr>').join('')
+ if(view===2)body=range(months[m][10],months[m][11]).map((j,k)=>'<tr class="link '+(j===d?'active':'')+'" onclick="go(3,m,'+j+')"><td>'+(k+1)+' 日</td>'+dailyLoadRow(j).map((x,i)=>cell(x,i===7||i===9)).join('')+'</tr>').join('')
+ if(view===3)body=range(0,24).map(i=>'<tr><td>'+String(i).padStart(2,'0')+':00</td>'+[1,0,2,3,4,5].map(k=>cell(days[d][k][i],k===3)).join('')+'<td><input aria-label="'+i+'时计划" type="number" step="any" value="'+plan[d][i]+'" oninput="edit('+i+',this)"></td>'+cell(ledger.hasCurve?days[d][3][i]-plan[d][i]:null,true)+'</tr>').join('')
  el('sheet').innerHTML=grid(heads[view],body)
- el('notes').textContent=['本地月内滚撮和月内绿电不计入 90% 测算，月内转让沿用原表计入。全年不足只累计正差额，其他月份富余不抵扣。','绿电单列，按所选周期计入签约比例。机制量默认取参考估算，有本地机制批次时整月替换。','中长期分时合计已含表内各项成交，未再叠加月度量。','日前申报为参考表原值，未当作成交。计划后差额只扣本次计划，未核验实际可卖额度。'][view]
+ if(view===0&&ledger.actual.some(Boolean)){
+  el('sheet').innerHTML+='<h3>实际用电签约测算</h3><p class="note">仅整月实测齐全时计算，零用电量不计算比例。预测数据保留在上表。</p>'+
+   grid('交割月 实测天数 实际用电 机制综合量 年度含机制 75%差额 月度及以上含机制 90%差额 试算倍数',ledger.measured.map((r,i)=>'<tr>'+[i+1+' 月',r.count+' / '+months[i][11],r.usage,r.mechanism,r.usage?pct(r.annual):null,r.a,r.usage?pct(r.ratio):null,r.q,r.factor].map(v=>cell(v)).join('')+'</tr>').join(''))
+ }
+ if(view===1){
+  el('sheet').innerHTML+='<h3>交易品种与考核归属</h3>'+grid('编号 交易品种 方向 考核归属 全年入账净量',currentKinds.map((kind,i)=>{
+   const entries=ledger.active.filter(b=>b.kind===kind).map(b=>batchValue(b).total).concat(ledger.imported.filter(c=>c.kind===kind).map(c=>c.total))
+   return '<tr>'+[String(i+1).padStart(2,'0'),kind,directions(kind).join(' / '),scopeText(kind),entries.length?sum(entries):null].map(v=>cell(v)).join('')+'</tr>'
+  }).join(''))+'<p class="note">品种明细统计全年总计划与本地入账，不拆分原快照。机制综合电量单列，不重复入账。</p>'
+ }
+ el('notes').textContent=['签约机制量按月度比例测算，滚撮净差额优先采用内置分时估算。年度绿电计入两项，月度绿电按批次选择年度和月度或仅月度。多日直接及多日绿电只计持仓。倍数仅作试算。旧批次保留原归属，需复核。',ledger.hasCurve?'持仓机制量为内置逐时估算合计，占比以月预计用电量为分母。':'机制综合量按月预计用电量乘当月比例计算。',ledger.hasCurve?'按内置分时机制估算计算缺口。':'分时机制电量和缺口待核对。',ledger.hasCurve?'按内置分时机制估算试算，不改变成交。':'分时机制电量待核对，可手填计划。'][view]
 }
 if(typeof days==='undefined'){document.querySelector('article').textContent='未找到本地参考数据。请将 data/reference.js 与原型放在同一项目下。'}else{reference=JSON.parse(JSON.stringify({months,days,rows}))
  readBatches()

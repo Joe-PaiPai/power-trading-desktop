@@ -50,7 +50,7 @@ function showBackup(){
  let previous=false
  try{previous=!!storage().getItem(previousKey)}catch{}
  dialog.innerHTML='<section><h2>本地备份与恢复</h2><button class="end" onclick="el(&quot;batchDialog&quot;).close()">关闭</button></section>'+
- '<p>备份包含批次、入账与冲销记录、全年逐时计划。参考表不随文件导出，恢复时需使用相同的参考表。</p>'+
+ '<p>备份包含批次、入账与冲销记录、全年逐时计划。总计划及负荷版本单独保存在本机，不随此备份导出或回退。参考表不随文件导出，恢复时需使用相同的参考表。</p>'+
  '<div class="tools"><button class="primary" id="exportBackup">下载备份</button><button id="selectBackup">从文件恢复</button><input hidden type="file" accept=".json" id="backupFile">'+
  (previous?'<button id="restoreLast">查看上次恢复前的副本</button>':'')+'</div>'+
  '<div class="note">JSON 文件为明文，含交易信息，请保存在受控目录。浏览器仅保留最近一次恢复前的副本，清除站点数据时会一并删除。</div>'+

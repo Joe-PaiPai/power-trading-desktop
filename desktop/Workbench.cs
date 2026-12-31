@@ -106,8 +106,8 @@ class Workbench : Form {
                     core.PostWebMessageAsString("resized");
                     return;
                 }
-                if(test!=null && msg=="capture"){
-                    using(var file=File.Create(Path.Combine(profile,"preview.png")))
+                if(test!=null && (msg=="capture"||msg=="forecast"||msg=="actual"||msg=="narrow"||msg=="monthly"||msg=="green"||msg=="editor"||msg=="summary")){
+                    using(var file=File.Create(Path.Combine(profile,msg=="capture"?"preview.png":msg+".png")))
                         await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,file);
                     core.PostWebMessageAsString("captured");
                     return;

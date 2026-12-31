@@ -113,3 +113,28 @@ dialog{max-height:92vh;max-width:min(92vw,500px);overflow:auto}
  #chart:has(svg){overflow-x:auto}
  #chart svg{min-width:455px}
 }
+
+#capLabel:not([hidden]){display:block;width:100%}
+#capLabel textarea{display:block;width:100%}
+#scope,#trialResult,.note,.muted{color:#425569}
+textarea:focus-visible{outline:2px solid #086b59;outline-offset:2px}
+.month-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:18px 0 24px}
+.month-counts div{background:#f2f6f6;padding:12px;border-radius:9px;color:#425569}
+.month-counts dd{margin:6px 0 0;color:#123f38;font-size:19px;font-weight:600}
+#monthHeading~.scroll{margin-bottom:16px}
+#monthHeading~.scroll tr:last-child{font-weight:bold;background:#e6f4f0}
+#monthError{color:#a33317}
+#allowMissing{width:auto}
+#oldMonth{max-width:100%}
+#applyMonth:disabled{background:#e2e8e8;color:#46575a;cursor:not-allowed;box-shadow:none}
+.load-controls label,.load-check{display:inline-flex;align-items:center;gap:8px;min-height:40px}
+.load-controls input,.load-check input{width:18px;height:18px;accent-color:#096f68;flex:none}
+.load-preview{margin:16px 0;color:#364956}
+.load-preview div{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #dee6e5;padding:12px 0}
+.load-preview dd{margin:0;color:#113f39;font-weight:600}
+#loadError,.load-check{color:#922e17}
+#applyLoad:disabled{background:#e2e8e8;color:#46575a;cursor:not-allowed;box-shadow:none}
+#oldLoad{max-width:100%}
+
+#loadHeading~section:last-child{position:sticky;bottom:0;background:white;padding:8px 0;z-index:2}
+dialog:has(#loadHeading){scroll-padding-bottom:64px}

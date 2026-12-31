@@ -39,9 +39,9 @@ assert(!batchList[0].posted)
 el('verified').checked=true
 el('commitPosting').onclick()
 assert.equal(days[0][0][0],6)
-assert.equal(days[30][3][23],2)
+assert.equal(days[30][3][23],null)
 assert.equal(days[31][0][0],5)
-assert.equal(months[0][8],744)
+assert.equal(months[0][8],-976.872)
 assert.throws(()=>postingChange(0,false,''))
 readBatches()
 installLedger(buildLedger(reference,batchList))
@@ -52,14 +52,52 @@ const mech={...posted,kind:'机制综合电量',side:'计入',raw:'744',code:'B'
 const intra={...posted,kind:'月内滚动撮合',code:'C',start:2,end:2,raw:Array(24).fill(1).join(' ')}
 const transfer={...intra,kind:'月度合同转让',side:'转出',contract:'X',code:'D'}
 const green={...intra,kind:'绿色电力',code:'E'}
+for(const [kind,side,a,q] of [
+ ['年度用电合同转让交易','转入',24,24],['月度绿电交易','买入',24,24],
+ ['月度集中竞价交易','买入',0,24],['月度滚动撮合交易','卖出',0,-24],
+ ['月度用电合同转让交易','转入',0,24],['多日(年度)用电合同转让交易','转入',24,24],
+ ['多日(月度)用电合同转让交易','转入',0,24],['多日直接交易','买入',0,0],['多日绿电交易','买入',0,0]
+]){
+ const b={...intra,kind,side,contract:'C'}
+ const s=buildLedger(reference,[b])
+ assert.equal(s.monthly[0][3]-reference.months[0][3],a)
+ assert.equal(s.eligible[0]-reference.months[0][6],q)
+ assert.equal(s.monthly[0][6]-reference.months[0][6],side==='卖出'?-24:24)
+ if(kind.includes('绿电')||kind.includes('竞价'))assert.throws(()=>batchValue({...b,side:'卖出'}))
+}
+assert.deepEqual([assessment(75,90,100),assessment(75,89,100),assessment(74,90,100),assessment(74,89,100)].map(x=>x.factor),['无不足','1.05','1.08','1.10'])
+assert.throws(()=>assessment(1,1,0))
+const monthlyGreen={...intra,kind:'月度绿电交易',period:'月度'}
+const onlyMonth=buildLedger(reference,[monthlyGreen])
+const both=buildLedger(reference,[{...monthlyGreen,period:'年度'}])
+assert.equal(onlyMonth.monthly[0][3],reference.months[0][3])
+assert.equal(both.monthly[0][3],onlyMonth.monthly[0][3]+24)
+assert.equal(onlyMonth.monthly[0][8],both.monthly[0][8])
+assert.equal(onlyMonth.monthly[0][6],both.monthly[0][6])
+assert.throws(()=>buildLedger(reference,[{...monthlyGreen,period:'月内'}]),/归属/)
+const out={...transfer,kind:'多日(年度)用电合同转让交易',limit:intra.raw}
+assert.equal(buildLedger(reference,[out]).monthly[0][3],reference.months[0][3]-24)
+assert.throws(()=>buildLedger(reference,[{...out,limit:''}]),/额度/)
+assert.throws(()=>buildLedger(reference,[out,{...out,code:'Z'}]),/超出/)
+assert.throws(()=>buildLedger(reference,[out,{...out,code:'Z',limit:Array(24).fill(3).join(' ')}]),/不一致/)
+buildLedger(reference,[{...out,posted:false},{...out,code:'Z'}])
 assert.throws(()=>buildLedger(reference,[green]))
 assert.throws(()=>buildLedger(reference,[mech,{...mech,code:'F'}]))
 const next=buildLedger(reference,[posted,intra,mech,transfer,{...green,period:'年度'}])
-assert.equal(next.daily[0][2][0],1)
+assert.equal(currentKinds.length,13)
+for(const kind of currentKinds.slice(0,4)){
+ const result=buildLedger(reference,[{...posted,kind}])
+ assert.equal(result.monthly[0][3],4464)
+ assert.equal(result.eligible[0],4464)
+}
+assert.equal(batchValue(mech).split,undefined)
+assert.equal(next.monthly[0][7],3208.872)
+assert(next.daily.every(day=>day[2].every(v=>v===null)&&day[3].every(v=>v===null)))
+assert.deepEqual(next.monthly.map(r=>Math.round(r[7]/r[1]*10000)),[4313,5042,4717,4290,4291,4295,4350,4392,4346,5018,4083,3209])
 assert.equal(next.daily[1][0][12],7)
 assert.equal(next.monthly[0][3],744*6+24)
-assert.equal(next.monthly[0][8],744*2)
-assert.equal(next.monthly[0][9],744*3-24)
+assert.equal(next.monthly[0][8],-976.872)
+assert.equal(next.monthly[0][9],-256.872)
 assert.equal(next.eligible[0],744*6)
 installLedger(next)
 for(let v=0;v<7;v++)go(v,0,0)
