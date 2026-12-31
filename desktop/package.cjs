@@ -13,7 +13,7 @@ let html=read('design/index.html')
   .replace('导入核对','录入核对')
   .replaceAll('浏览器存储权限','本机数据目录和剩余空间')
   .replace('<aside>', '<link rel="stylesheet" href="theme.css"><aside>')
-  .replace('</html>', '<script src="interactions.js"></script></html>')
+  .replace('</html>', '<script src="screen.js"></script><script src="interactions.js"></script></html>')
   .replace('<title>',`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"><title>`)
 if(html.includes('../data/')||html.includes('exceljs'))throw Error('Unexpected dependency')
 fs.writeFileSync(out+'index.html',html)
@@ -23,7 +23,7 @@ for(const file of ['ledger.js','import-annual.js','backup.js']){
     .replace('浏览器下载记录','下载目录'))
 }
 for(const file of ['exceljs.min.js','ExcelJS-LICENSE.txt'])fs.copyFileSync('design/vendor/'+file,out+file)
-for(const file of ['theme.css','interactions.js','monthly.js','load.js','update.js'])fs.copyFileSync('desktop/'+file,out+file)
+for(const file of ['theme.css','interactions.js','screen.js','monthly.js','load.js','update.js'])fs.copyFileSync('desktop/'+file,out+file)
 // The supplied 2027 sheet has a constant hourly MWh value within each month.
 const hourly=JSON.parse(read('desktop/mechanism-2027.json'))
 if(!Array.isArray(hourly)||hourly.length!==12||hourly.some(v=>!Number.isFinite(v)||v<0))

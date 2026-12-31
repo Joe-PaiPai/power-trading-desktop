@@ -4,6 +4,9 @@
 
 ## 当前状态
 
+- 已增加桌屏联动发送端，入口 desktop/screen.js、desktop/ScreenLink.cs，打包清单见 desktop/package.cjs、desktop/build.ps1。独立 ESP32 仓库保存固件、驱动、设备配置示例和协议。两边分开提交与上传。禁止提交配对码、Wi-Fi、日历和用户数据。
+- DH1 仅发送汇总及可选的日历窗口，默认关闭。已验证 EXE 本机回环解密 7 日及日历。下一项联动验收为真机校时、断网缓存、临近收市提醒和数值核对。原 P3.2 仍待完成。
+
 - 用户已授权公开 2027 年机制电量估算值。desktop/mechanism-2027.json 按月保存每小时 MWh，desktop/package.cjs 打包时展开。已逐时核对原表。原工作簿、负荷、交易及其他业务数据仍不上传。内置量用于分时、缺口及计划，签约沿用原月度比例。桌面自测使用合成机制曲线。
 
 - 桌面已实现「录入核对 → 负荷导入」。desktop/load.js 按第 3 行表头读取 MWh，desktop/update.js 复用总计划版本存储（12 为预测，13 为实测）。预测完整全年覆盖，实测按日合并，二者单独回退。真实预测样表只读验证 365 日，实测文件尚无真实样本。合成桌面测试已覆盖缺全年拒绝、取消、补录、零值、重复、齐月、回退及重启。命令 node desktop/load.test.cjs。下一步仍为 P3.2。
@@ -43,6 +46,9 @@ node design/import-annual.test.cjs
 node design/annual-excel.test.cjs
 node design/demo.test.cjs
 node design/ledger.test.cjs
+node desktop/monthly.test.cjs
+node desktop/load.test.cjs
+node desktop/screen.test.cjs
 node design/demo.cjs
 ```
 

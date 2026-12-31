@@ -266,6 +266,20 @@ async function smoke(){
  check(el('sheet').querySelector('tr.inspecting').cells[0].textContent==='12:00','hour link')
  hour.onpointerleave()
  if(testMode==='--write-test'){
+  document.querySelector('#dhStart').closest('dialog').showModal()
+  el('dhIp').value='127.0.0.1'
+  el('dhKey').value='ab'.repeat(32)
+  el('dhDate').value='2027-01-01'
+  const sampleCalendar='date,start,end,item,target,tag\n2027-01-06,16:00,17:00,直接交易,,'
+  const files=new DataTransfer()
+  files.items.add(new File([sampleCalendar],'sample.csv'))
+  el('dhFile').files=files.files
+  await el('dhFile').onchange({target:el('dhFile')})
+  check(el('dhCount').textContent.includes('1 个窗口'),'screen schedule preview')
+  await el('dhStart').onclick()
+  check(el('dhMsg').textContent.includes('已发送'),'screen send: '+el('dhMsg').textContent)
+  el('dhStop').click()
+  el('dhClose').click()
   await checkLayouts(check)
   await testMonthly(check)
  }

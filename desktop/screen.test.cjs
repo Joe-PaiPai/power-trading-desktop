@@ -1,0 +1,57 @@
+const assert=require('node:assert/strict')
+const {dayIndex,parseCalendar,calendar,importKey,encrypt}=require('./screen.js')
+const head='date,start,end,item,target,tag\n'
+const line=(start,name,date='2027-01-06')=>[date,start,'17:00',name,'',''].join(',')+'\n'
+assert.throws(()=>dayIndex('2027-02-29'))
+assert.equal(dayIndex('2027-12-31'),364)
+assert.throws(()=>parseCalendar(head+line('17:00','直接交易')))
+assert.throws(()=>parseCalendar(head+line('16:00','代购交易')))
+const rows=parseCalendar(head+line('16:00','直接交易')+line('09:00','用电年度合同电量转让交易')+line('11:00','用电月度合同电量转让交易')+line('14:30','绿电交易')+line('16:00','直接交易')+line('13:00','投放交易'))
+assert.deepEqual(rows.map(r=>r[3]),[0,1,2,3])
+const data=Buffer.from(calendar(rows,1800000000000))
+assert.equal(data.length,36)
+assert.equal(data.readUint16LE(8),5)
+assert.equal(data.readUint16LE(10),540)
+assert.equal(data.readUint16LE(12),1020)
+const {createDecipheriv}=require('node:crypto')
+function unpack(buf,key){
+ const dec=createDecipheriv('aes-256-gcm',key,buf.subarray(0,12))
+ dec.setAuthTag(buf.subarray(-16))
+ return Buffer.concat([dec.update(buf.subarray(12,-16)),dec.final()])
+}
+async function verify(){
+ const key=Buffer.alloc(32,0xab)
+ const encoded=Buffer.from(await encrypt(await importKey(key.toString('hex')),data),'base64')
+ assert.deepEqual(unpack(encoded,key),data)
+ encoded[19]^=1
+ assert.throws(()=>unpack(encoded,key))
+ console.log('Screen protocol passed')
+ if(!process.argv.includes('--loopback'))return
+ const sock=require('node:dgram').createSocket('udp4')
+ const packets=[]
+ sock.on('message',b=>packets.push(unpack(b,key)))
+ await new Promise(resolve=>sock.bind(42832,'127.0.0.1',resolve))
+ try{
+  const exe=require('node:path').resolve(__dirname,'../dist/Dianheng-V1.0-win-x64.exe')
+  const proc=require('node:child_process').spawn(exe,['--write-test',crypto.randomUUID()],{windowsHide:true})
+  const [exit]=await require('node:events').once(proc,'exit')
+  assert.equal(exit,0)
+  assert.equal(packets.length,8)
+  const byDay=packets.filter(b=>b[3]===1).sort((a,b)=>a[11]-b[11])
+  assert.equal(byDay.length,7)
+  byDay.forEach((b,i)=>{
+   assert.equal(b.length,156)
+   assert.equal(b.toString('ascii',0,3),'DH1')
+   assert.equal(b.readUInt16LE(8),i)
+   assert.equal(b[10],1)
+   assert.deepEqual(Array.from({length:6},(_,j)=>b.readFloatLE(12+4*j)),[240,144,48,60,12,48])
+   assert.ok(Math.abs(b.readFloatLE(36)-93.13)<.001)
+   assert.ok(Math.abs(b.readFloatLE(40)-103.13)<.001)
+   assert.equal(b.readFloatLE(60),-2)
+   assert.equal(b.readFloatLE(152),6)
+  })
+  assert.deepEqual([...packets.find(b=>b[3]===2).subarray(8)],[5,0,192,3,252,3,3])
+  console.log('EXE loopback passed: 7 days + calendar')
+ }finally{sock.close()}
+}
+verify().catch(e=>{console.error(e);process.exitCode=1})

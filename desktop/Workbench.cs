@@ -95,6 +95,7 @@ class Workbench : Form {
             core.NewWindowRequested+=(s,e)=>{e.Handled=true;};
             core.DownloadStarting+=(s,e)=>{if(!e.DownloadOperation.Uri.StartsWith("blob:https://dianheng.invalid/")) e.Cancel=true;};
             core.AddHostObjectToScript("records",store);
+            core.AddHostObjectToScript("screen",new ScreenLink(test!=null));
             core.WebMessageReceived+=async (s,e)=>{
                 string msg=e.TryGetWebMessageAsString();
                 if(test!=null && msg.StartsWith("viewport:")){
