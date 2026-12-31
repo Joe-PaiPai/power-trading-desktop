@@ -1,5 +1,7 @@
 const assert=require('node:assert/strict')
-const {dayIndex,parseCalendar,calendar,importKey,encrypt}=require('./screen.js')
+const {dayIndex,parseCalendar,calendar,appearance,importKey,encrypt}=require('./screen.js')
+assert.throws(()=>appearance(2,0))
+assert.deepEqual([...Buffer.from(appearance(1,1999))],[68,72,49,3,1,0,0,0,231,3,1])
 const head='date,start,end,item,target,tag\n'
 const line=(start,name,date='2027-01-06')=>[date,start,'17:00',name,'',''].join(',')+'\n'
 assert.throws(()=>dayIndex('2027-02-29'))
@@ -36,7 +38,11 @@ async function verify(){
   const proc=require('node:child_process').spawn(exe,['--write-test',crypto.randomUUID()],{windowsHide:true})
   const [exit]=await require('node:events').once(proc,'exit')
   assert.equal(exit,0)
-  assert.equal(packets.length,8)
+  assert.equal(packets.length,10)
+  const modes=packets.filter(b=>b[3]===3)
+  assert.deepEqual(modes.map(b=>b[10]),[1,0])
+  const stamp=b=>b.readUInt32LE(4)*1000+b.readUInt16LE(8)
+  assert.ok(stamp(modes[1])>stamp(modes[0]))
   const byDay=packets.filter(b=>b[3]===1).sort((a,b)=>a[11]-b[11])
   assert.equal(byDay.length,7)
   byDay.forEach((b,i)=>{
@@ -51,7 +57,7 @@ async function verify(){
    assert.equal(b.readFloatLE(152),6)
   })
   assert.deepEqual([...packets.find(b=>b[3]===2).subarray(8)],[5,0,192,3,252,3,3])
-  console.log('EXE loopback passed: 7 days + calendar')
+  console.log('EXE loopback passed: 7 days + calendar + day/night')
  }finally{sock.close()}
 }
 verify().catch(e=>{console.error(e);process.exitCode=1})

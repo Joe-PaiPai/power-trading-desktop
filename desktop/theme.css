@@ -138,3 +138,13 @@ textarea:focus-visible{outline:2px solid #086b59;outline-offset:2px}
 
 #loadHeading~section:last-child{position:sticky;bottom:0;background:white;padding:8px 0;z-index:2}
 dialog:has(#loadHeading){scroll-padding-bottom:64px}
+
+.dhModes{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:18px 0 6px}
+.dhModes strong{margin-right:auto}
+.dhModes button{display:inline-flex;gap:6px;align-items:center;justify-content:center;min-width:88px;border-radius:10px}
+.dhModes svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+#dhDay{background:#fff;color:#172b34;border:1px solid #bac8ce}
+#dhNight{background:#192b36;color:#fff;border:1px solid #192b36}
+.dhModes button[aria-pressed=true]{outline:2px solid #008573;outline-offset:2px}
+.dhModes button:focus-visible{box-shadow:0 0 0 6px #96d6cb}
+#dhModeMsg{font-size:12px;line-height:1.6;color:#496369}

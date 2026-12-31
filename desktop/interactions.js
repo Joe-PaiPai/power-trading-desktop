@@ -276,7 +276,11 @@ async function smoke(){
   el('dhFile').files=files.files
   await el('dhFile').onchange({target:el('dhFile')})
   check(el('dhCount').textContent.includes('1 个窗口'),'screen schedule preview')
+  await el('dhDay').onclick()
+  check(el('dhDay').getAttribute('aria-pressed')==='true','day mode')
   await el('dhStart').onclick()
+  await el('dhNight').onclick()
+  check(el('dhNight').getAttribute('aria-pressed')==='true'&&el('dhDay').getAttribute('aria-pressed')==='false','night mode')
   check(el('dhMsg').textContent.includes('已发送'),'screen send: '+el('dhMsg').textContent)
   el('dhStop').click()
   el('dhClose').click()
