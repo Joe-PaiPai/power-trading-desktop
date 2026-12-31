@@ -3,7 +3,7 @@ window.positions=(()=>{
  const hours=Array.from({length:24},(_,i)=>i)
  const pad=i=>String(i).padStart(2,'0')
  const base='未拆分持仓',mechanism='机制电量'
- let tab=0,chosen=base,scope=-1,side=0,unit=1,all=false
+ let metric=0,tab=0,chosen=base,scope=-1,side=0,unit=1,all=false
  const folded=new Set(),hidden=new Set()
  const sticky=new ResizeObserver(entries=>{
   for(const {target} of entries){
@@ -25,6 +25,8 @@ window.positions=(()=>{
  }
  const color=k=>colors[kinds().indexOf(k)%colors.length]
  const label=()=>unit===1?'MWh':'万千瓦时'
+ const metricLabel=()=>['元/MWh','元'][metric-1]||label()
+ const display=v=>tab!==1||!metric?fmt(v):v==null?'—':v.toLocaleString('zh-CN',{maximumFractionDigits:metric===1?6:2,minimumFractionDigits:metric===2?2:0})
  const fmt=v=>v==null?'—':Number((v/unit).toFixed(8)).toLocaleString('zh-CN',{maximumFractionDigits:unit===1?4:5})
  const select=(name,values,index,action)=>'<select aria-label="'+name+'" onchange="'+action+'">'+values.map((v,i)=>'<option value="'+i+'" '+(index===i?'selected':'')+'>'+v+'</option>').join('')+'</select>'
  function entries(j){
@@ -44,6 +46,7 @@ window.positions=(()=>{
   }
   if(key==='kind'){chosen=kinds()[v];tab=1;scope=-1;side=0;folded.clear()}
   if(key==='scope'){scope=v;folded.clear()}
+  if(key==='metric')metric=v
   if(key==='side')side=v
   if(key==='unit')unit=v?10:1
   if(key==='all')all=!all
@@ -61,12 +64,12 @@ window.positions=(()=>{
   const rows=entries(j).filter(e=>e.kind===name&&e.values[h]!==0&&(tab!==1||include(e.values[h])!==0))
   const date=new Date(Date.UTC(2027,0,j+1)).toISOString().slice(0,10)
   dialog.innerHTML='<section><h2>持仓来源</h2><button class="end" onclick="this.closest(\'dialog\').close()">关闭</button></section><b>'+name+'　'+date+'　'+pad(h)+':00</b>'+
-   grid('来源 电量（'+label()+'） 电价',rows.map(e=>'<tr><td>'+escapeText(e.label)+'</td><td>'+fmt(e.values[h])+'</td><td>'+escapeText(String(e.prices?.[h]||'—'))+'</td></tr>').join(''))+
+   grid('来源 电量（'+label()+'） 电价（元/MWh）',rows.map(e=>'<tr><td>'+escapeText(e.label)+'</td><td>'+fmt(e.values[h])+'</td><td>'+escapeText(String(e.prices?.[h]??'—'))+'</td></tr>').join(''))+
    '<p>来源净量 '+fmt(sum(rows.map(e=>e.values[h])))+' '+label()+'。电价沿用总计划原值，未提供时显示 —。</p>'
   dialog.showModal()
  }
  function point(j,h,k,value,active){
-  return '<td'+(active?' class="pos-link" onclick="positions.trace('+j+','+h+','+kinds().indexOf(k)+')" title="查看持仓来源"':'')+'>'+fmt(value)+'</td>'
+  return '<td'+(active?' class="pos-link" onclick="positions.trace('+j+','+h+','+kinds().indexOf(k)+')" title="查看持仓来源"':'')+'>'+display(value)+'</td>'
  }
  function cards(labels,values){
   el('cards').innerHTML=labels.map((s,i)=>'<div class="card">'+s+'<strong>'+fmt(values[i])+'</strong></div>').join('')
@@ -118,41 +121,56 @@ window.positions=(()=>{
   el('notes').textContent=(tab===0?'点击品种查看全年，点击有成交的数值查看来源。':'点击图例切换曲线。总持仓与缺口始终按全部品种计算。')+'总持仓含机制，不含计划。参考快照无法逐时拆分，单列为未拆分持仓。'
  }
  function matrixRows(){
-  const rows=[],annual=hours.map(()=>0)
+  const rows=[],annual=hours.map(Cost.bucket)
+  function append(cells,meta){
+   const total=cells.reduce(Cost.merge,Cost.bucket())
+   const value=b=>Cost.read(b,side,metric)
+   const v=metric?cells.map(value):meta.v
+   rows.push({...meta,v,total:metric?value(total):sum(v),stats:Cost.summary(total,side)})
+  }
   months.forEach((r,i)=>{
    if(scope!==-1&&i!==scope)return
-   const subtotal=hours.map(()=>0)
+   const subtotal=hours.map(Cost.bucket),quantities=hours.map(()=>0)
    for(let j=r[10];j<r[10]+r[11];j++){
-    const v=rowAt(j)
-    v.forEach((x,h)=>{subtotal[h]+=x;annual[h]+=x})
-    rows.push({i,j,date:pad(i+1)+'-'+pad(j-r[10]+1),week:'周'+'日一二三四五六'[new Date(Date.UTC(2027,0,j+1)).getUTCDay()],v})
+    const cells=hours.map(Cost.bucket),v=rowAt(j)
+    for(const item of entries(j))if(item.kind===chosen)for(const h of hours)Cost.add(cells[h],item,h)
+    cells.forEach((b,h)=>{Cost.merge(subtotal[h],b);quantities[h]+=v[h]})
+    append(cells,{i,j,date:pad(i+1)+'-'+pad(j-r[10]+1),week:'周'+'日一二三四五六'[new Date(Date.UTC(2027,0,j+1)).getUTCDay()],v})
    }
-   rows.push({i,date:(i+1)+' 月小计',v:subtotal})
+   append(subtotal,{i,date:(i+1)+' 月小计',v:quantities})
+   subtotal.forEach((b,h)=>Cost.merge(annual[h],b))
   })
-  if(scope===-1)rows.push({date:'全年合计',v:annual})
+  if(scope===-1)append(annual,{date:'全年合计',v:hours.map(h=>sum(rows.filter(r=>r.j==null).map(r=>r.v[h])))})
   return rows
  }
- const headers=['日期','星期','合计',...hours.map(h=>pad(h)+':00')]
+ const metrics=['成交电量','成交均价','成交金额']
+ function headers(){return ['日期','星期',metric===1?'加权均价':'合计',...hours.map(h=>pad(h)+':00')]}
+
  function details(){
   const rows=matrixRows(),dailyRows=rows.filter(r=>r.j!=null)
   const values=dailyRows.flatMap(r=>r.v)
-  cards(['区间合计','日均电量','最大时段电量','最小时段电量','日最大合计'],[sum(values),sum(values)/dailyRows.length,Math.max(...values),Math.min(...values),Math.max(...dailyRows.map(r=>sum(r.v)))])
-  el('title').textContent=chosen
-  el('hint').innerHTML=select('交割范围',['全年 365 天',...months.map(r=>r[0]+' 月')],scope+1,"positions.change('scope',+this.value-1)")+' '+
-   select('电量方向',['净持仓','买入 / 转入','卖出 / 转出'],side,"positions.change('side',+this.value)")+
+  const stats=rows.at(-1).stats
+  if(metric){
+   const xs=values.filter(v=>v!=null)
+   el('cards').innerHTML=[['计价电量 · MWh',num(stats.covered)],['缺价电量 · MWh',num(stats.missing)],['最高时段值',display(xs.length?Math.max(...xs):null)],['最低时段值',display(xs.length?Math.min(...xs):null)],[metric===1?'区间加权均价':'区间成交金额',display(rows.at(-1).total)]].map(([s,v])=>'<div class="card">'+s+'<strong>'+v+'</strong></div>').join('')
+  }else cards(['区间合计','日均电量','最大时段电量','最小时段电量','日最大合计'],[sum(values),sum(values)/dailyRows.length,Math.max(...values),Math.min(...values),Math.max(...dailyRows.map(r=>sum(r.v)))])
+  el('title').textContent=chosen+' · '+metricLabel()
+  el('hint').innerHTML=(chosen===mechanism?'':select('显示指标',metrics,metric,"positions.change('metric',+this.value)"))+select('交割范围',['全年 365 天',...months.map(r=>r[0]+' 月')],scope+1,"positions.change('scope',+this.value-1)")+' '+
+   select('电量方向',[metric===1?'净购电单价':metric===2?'净购电成本':'净持仓','买入 / 转入','卖出 / 转出'],side,"positions.change('side',+this.value)")+
    ' <button onclick="positions.download()">导出明细</button> <button id="copyArea">复制区域</button>'
   const hasBase=rows.some(r=>r.j!=null&&ledger.sources[r.j].some(e=>e.kind===base))
   el('chart').innerHTML=hasBase&&chosen!==base&&chosen!==mechanism?'<div class="note">所选范围含未拆分的参考快照。下表仅统计可识别的合同与已入账批次，零值不代表该品种没有持仓。</div>':''
+  if(metric)el('chart').innerHTML+='<div class="note">仅统计有价成交。无价或没有成交显示 —，净购电单价仅在已计价净买入量大于零时计算。日、月和全年均价按实际量加权。</div>'
   const body=rows.map(r=>{
    if(r.j==null){
     const toggle=r.i==null?r.date:'<button aria-expanded="'+!folded.has(r.i)+'" onclick="positions.change(\'fold\','+r.i+')">'+(folded.has(r.i)?'＋':'−')+r.date+'</button>'
-    return '<tr class="pos-sub"><td>'+toggle+'</td><td></td><td>'+fmt(sum(r.v))+'</td>'+r.v.map(v=>'<td>'+fmt(v)+'</td>').join('')+'</tr>'
+    return '<tr class="pos-sub"><td>'+toggle+'</td><td></td><td>'+display(r.total)+'</td>'+r.v.map(v=>'<td>'+display(v)+'</td>').join('')+'</tr>'
    }
    if(folded.has(r.i))return ''
    const items=entries(r.j).filter(e=>e.kind===chosen)
-   return '<tr data-day="'+r.j+'"><td>'+r.date+'</td><td>'+r.week+'</td><td>'+fmt(sum(r.v))+'</td>'+r.v.map((v,h)=>point(r.j,h,chosen,v,items.some(e=>include(e.values[h])))).join('')+'</tr>'
+   return '<tr data-day="'+r.j+'"><td>'+r.date+'</td><td>'+r.week+'</td><td>'+display(r.total)+'</td>'+r.v.map((v,h)=>point(r.j,h,chosen,v,items.some(e=>include(e.values[h])))).join('')+'</tr>'
   }).join('')
-  el('sheet').innerHTML='<div class="scroll pos-year"><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table></div>'
+  el('sheet').innerHTML='<div class="scroll pos-year"><table><thead><tr>'+headers().map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table></div>'
   el('notes').textContent='点击月小计折叠或展开。卖出与转出单独查看时显示正数。未拆分持仓仅能按净量区分方向。参考快照未拆分到具体品种，品种为零仅表示没有已识别的记录。'
   const table=el('sheet').querySelector('table'),button=el('copyArea')
   let first=null
@@ -182,17 +200,17 @@ window.positions=(()=>{
   }
  }
  async function download(){
-  const name='2027-'+chosen+'-'+(scope<0?'全年':(scope+1)+'月')+'-'+['净持仓','买入转入','卖出转出'][side]+'-'+label()
-  const rows=matrixRows(),scale=unit
+  const name='2027-'+chosen+'-'+(scope<0?'全年':(scope+1)+'月')+'-'+['净持仓','买入转入','卖出转出'][side]+'-'+metrics[metric]+'-'+metricLabel().replace('/','每')
+  const rows=matrixRows(),scale=metric?1:unit,head=headers(),note=metric?' · 仅含已计价成交，未计价电量 '+num(rows.at(-1).stats.missing)+' MWh':''
   try{
    if(!window.ExcelJS)await new Promise((ok,fail)=>{
     const s=document.createElement('script')
     s.src='exceljs.min.js';s.onload=ok;s.onerror=fail;document.head.append(s)
    })
    const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('分时明细',{views:[{state:'frozen',xSplit:3,ySplit:2}]})
-   sheet.addRow([name]);sheet.mergeCells('A1:AA1');sheet.addRow(headers)
+   sheet.addRow([name+note]);sheet.mergeCells('A1:AA1');sheet.addRow(head)
    for(const r of rows){
-    const row=sheet.addRow([r.date,r.week||'',...[sum(r.v),...r.v].map(x=>Number((x/scale).toFixed(8)))])
+    const row=sheet.addRow([r.date,r.week||'',...[r.total,...r.v].map(x=>x==null?null:Number((x/scale).toFixed(8)))])
     if(r.j==null)row.font={bold:true}
    }
    sheet.columns.forEach(c=>c.width=16)
@@ -205,13 +223,14 @@ window.positions=(()=>{
  }
  function show(){
   const options=kinds()
+  if(chosen===mechanism)metric=0
   if(!options.includes(chosen))chosen=base
   el('tabs').innerHTML=title.map((s,i)=>'<button class="'+(tab===i?'primary':'')+'" onclick="positions.change(\'tab\','+i+')">'+s+'</button>').join('')
   const date=tab===1?'':el('pick').innerHTML
-  el('pick').innerHTML=select('查看品种全年明细',['选择品种查看全年',...options],tab===1?options.indexOf(chosen)+1:0,"if(+this.value)positions.change('kind',+this.value-1)")+' '+date+' '+select('电量单位',['MWh','万千瓦时'],unit===1?0:1,"positions.change('unit',+this.value)")
+  el('pick').innerHTML=select('查看品种全年明细',['选择品种查看全年',...options],tab===1?options.indexOf(chosen)+1:0,"if(+this.value)positions.change('kind',+this.value-1)")+' '+date+' '+(tab===1&&metric?'':select('电量单位',['MWh','万千瓦时'],unit===1?0:1,"positions.change('unit',+this.value)"))
   if(tab===1)details();else daily()
   sticky.disconnect()
   sticky.observe(el('sheet').firstElementChild)
  }
- return {show,change,trace,download,reset(){tab=0;all=false;hidden.clear();folded.clear();scope=-1;side=0}}
+ return {show,change,trace,download,reset(){metric=0;tab=0;all=false;hidden.clear();folded.clear();scope=-1;side=0}}
 })()

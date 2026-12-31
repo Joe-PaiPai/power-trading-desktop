@@ -208,3 +208,22 @@ aside button.nav-ghost{
 }
 @media(max-width:720px){aside button.nav-ghost svg{display:none}}
 @media(prefers-reduced-motion:reduce){aside nav button.nav-hold::after{animation:none}}
+
+/* Purchase cost: reuse the Leaf Tabs rail, table scroll and application cards. */
+article:has(.cost-grid) .tools>.end.muted{display:none}
+article:has(.cost-grid) #pick{display:flex;flex-wrap:wrap;gap:7px}
+article:has(.cost-grid) #pick select{max-width:100%}
+article:has(.cost-grid) .card strong{font-size:clamp(16px,1.48vw,26px);font-variant-numeric:tabular-nums}
+.cost-coverage,.cost-empty{padding:12px 15px;border-radius:10px;background:#e8f6f2;color:#175b50;font-size:13px;line-height:1.7;margin-bottom:12px}
+.cost-coverage.incomplete{background:#fff5e4;color:#895217}
+.cost-empty{background:#f4f7f7;color:#425665}
+.cost-empty button{margin:4px}
+.cost-key{margin:12px 4px 0;color:#455d69;font-size:13px}
+.cost-key b{color:#007c70}
+.cost-key strong{color:#a94c18}
+.cost-grid button{border:none;box-shadow:none;background:transparent;color:#086558;font-weight:600;padding:3px 0}
+.cost-grid button:hover{text-decoration:underline}
+.cost-grid tfoot td{position:sticky;bottom:0;background:#e2f3ec}
+.cost-grid tfoot td:first-child{z-index:1}
+.cost-grid td:nth-child(10){font-weight:600;color:#135c51}
+@media(max-width:720px){aside nav{grid-template-columns:repeat(4,minmax(0,1fr))}}

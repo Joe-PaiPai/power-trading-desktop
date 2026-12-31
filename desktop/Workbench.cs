@@ -64,7 +64,7 @@ class Workbench : Form {
         base.WndProc(ref message);
     }
     Workbench(){
-        Text="电衡 V1.0  ·  广西售电工作台     /     "+(store.Reference()==""?"合成演示数据":"本机参考快照");
+        Text="电衡 V1.1  ·  广西售电工作台     /     "+(store.Reference()==""?"合成演示数据":"本机参考快照");
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         AutoScaleMode=AutoScaleMode.None;
         StartPosition=FormStartPosition.Manual;
@@ -116,7 +116,7 @@ class Workbench : Form {
                     core.PostWebMessageAsString("resized");
                     return;
                 }
-                if(test!=null && (msg=="capture"||msg=="overview"||msg=="detail"||msg=="forecast"||msg=="actual"||msg=="narrow"||msg=="monthly"||msg=="green"||msg=="editor"||msg=="summary")){
+                if(test!=null && (msg=="capture"||msg=="cost"||msg=="overview"||msg=="detail"||msg=="forecast"||msg=="actual"||msg=="narrow"||msg=="monthly"||msg=="green"||msg=="editor"||msg=="summary")){
                     using(var file=File.Create(Path.Combine(profile,msg=="capture"?"preview.png":msg+".png")))
                         await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,file);
                     core.PostWebMessageAsString("captured");

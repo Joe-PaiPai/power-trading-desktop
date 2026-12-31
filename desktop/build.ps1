@@ -14,9 +14,9 @@ try {
     if ($LASTEXITCODE){throw 'UI packaging failed'}
     & "$env:windir/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe /win32icon:desktop\Dianheng.ico /win32manifest:desktop\app.manifest /platform:x64 /codepage:65001 /out:$dest/Dianheng.exe /reference:System.Security.dll /reference:$dest/Microsoft.Web.WebView2.Core.dll /reference:$dest/Microsoft.Web.WebView2.WinForms.dll desktop\Workbench.cs desktop\Store.cs desktop\ScreenLink.cs
     if ($LASTEXITCODE){throw 'Build failed'}
-    $files=@('Dianheng.exe','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll','LICENSE.txt','NOTICE.txt','ui/index.html','ui/theme.css','ui/ledger.js','ui/backup.js','ui/import-annual.js','ui/bridge.js','ui/interactions.js','ui/screen.js','ui/monthly.js','ui/load.js','ui/update.js','ui/positions.js','ui/navigation.js','ui/exceljs.min.js','ui/ExcelJS-LICENSE.txt')
+    $files=@('Dianheng.exe','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll','LICENSE.txt','NOTICE.txt','ui/index.html','ui/theme.css','ui/ledger.js','ui/backup.js','ui/import-annual.js','ui/bridge.js','ui/interactions.js','ui/screen.js','ui/monthly.js','ui/load.js','ui/update.js','ui/positions.js','ui/cost.js','ui/navigation.js','ui/exceljs.min.js','ui/ExcelJS-LICENSE.txt')
     $resources=foreach($file in $files){"/resource:$dest/$file,$file"}
-    $single='dist/Dianheng-V1.0-win-x64.exe'
+    $single='dist/Dianheng-V1.1-win-x64.exe'
     & "$env:windir/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe /win32icon:desktop\Dianheng.ico /win32manifest:desktop\app.manifest /platform:x64 /codepage:65001 /out:$single @resources desktop\Launcher.cs
     if ($LASTEXITCODE){throw 'Single EXE build failed'}
     if ($Test){

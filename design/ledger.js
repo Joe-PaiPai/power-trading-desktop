@@ -116,9 +116,10 @@ function buildLedger(source,batches,imports=globalThis.monthImports||[],loads=gl
   if(scope==='年度')row[3]+=total
   if(scope==='月度')row[column===7?5:4]+=total
   if(scope==='年度'||scope==='月度')eligible[b.month]+=total
+  const prices=batchPrices(b)
   for(let j=0;j<n;j++){
    const day=daily[row[10]+b.start-1+j]
-   sources[row[10]+b.start-1+j].push({kind:b.kind,label:'批次 '+b.code+(b.contract?' · 原合同 '+b.contract:''),
+   sources[row[10]+b.start-1+j].push({kind:b.kind,prices,label:'批次 '+b.code+(b.contract?' · 原合同 '+b.contract:''),
      values:split.map(hours=>sign*hours[j]/10000)})
    for(let h=0;h<24;h++)day[0][h]+=sign*split[h][j]/10000
   }
@@ -182,7 +183,7 @@ function postingChange(index,reverse,period){
   if(!reverse)checkBatch(b,index)
   if(b.kind==='月度绿电交易')period=monthlyGreenScope(b)
   const action=reverse?'冲销':'入账'
-  const history=[...(b.history||[]),{action,time:new Date().toISOString(),period,code:b.code,kind:b.kind,side:b.side,total:batchValue(b).total,contract:b.contract,start:b.start,end:b.end,raw:b.raw}]
+  const history=[...(b.history||[]),{action,time:new Date().toISOString(),period,code:b.code,kind:b.kind,side:b.side,total:batchValue(b).total,contract:b.contract,start:b.start,end:b.end,raw:b.raw,price:b.price}]
   const next=batchList.map((x,i)=>i===index?{...b,posted:!reverse,period,history}:x)
   return {next,state:buildLedger(reference,next)}
 }
@@ -193,6 +194,7 @@ function previewPosting(index){
   const verb=reverse?'冲销':'入账'
   box.innerHTML='<section><h2>'+verb+'预览 · '+escapeText(b.code)+'</h2><button class="end" onclick="el(&quot;batchDialog&quot;).close()">关闭</button></section>'+
     '<p>2027 年 '+(b.month+1)+' 月 '+b.start+' 至 '+b.end+' 日　'+b.kind+'　'+scopeText(b.kind,b)+'　'+b.side+'　'+num(batchValue(b).total)+'</p>'+
+    '<p>'+batchCostText(b)+'</p>'+
     (green?'<label>绿电签约归属 <select id="greenPeriod" '+(reverse?'disabled':'')+'><option value="">请选择</option>'+options(['年度','月度','月内'])+'</select></label>':'')+
     '<div id="impact"></div><p id="postingProblem" class="buy"></p>'+
     '<label><input style="width:auto" type="checkbox" id="verified"> '+(reverse?'确认冲销并退回草稿，保留操作记录':'已核对该批次未包含在参考表或其他已入账记录中')+'</label>'+

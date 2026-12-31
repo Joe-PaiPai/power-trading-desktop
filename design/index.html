@@ -91,6 +91,10 @@ function topCards(){
 
 const icons=['M3 20V10h4v10zm7 0V4h4v16zm7 0V7h4v13z','M3 4h18v17H3zM3 10h18M9 10v11M15 10v11M3 15h18','M4 17l13-13 4 4-13 13H4zM14 7l4 4','M12 16V3m-6 6 6-6 6 6M4 15v6h16v-6','M3 4h18v16H3zM3 9h18M3 14h18M9 4v16','M3 12l6 6L21 5','M3 4h18v16H3zM3 9h18M3 14h18M10 9v11']
 const menu=[[4,'全月缺口',1],[0,'交易汇总',6],[5,'分时持仓',0],[3,'交易计划',2],[2,'购电与负荷',5],[6,'导入核对',3],[1,'交易品种',4]]
+if(globalThis.costView){
+ icons.push('M3 20h18M5 16V9m6 7V4m6 12v-5M3 6l7-4 7 5 4-3')
+ menu.splice(4,0,[7,'购电成本',icons.length-1])
+}
 function hourly(){
  const [pos,load,mech,gap]=days[d], series=pos.map((v,i)=>ledger.hasCurve?v+mech[i]:null)
  const max=Math.max(10,Math.ceil(Math.max(...load,...pos,...series,...mech)/10)*10)
@@ -176,7 +180,22 @@ function directions(kind){
  if(kind.includes('转让'))return ['转入','转出']
  return products2027[kind]?.[2]?['买入']:['买入','卖出']
 }
+function batchPrices(b){
+ if(b.price==null||b.price==='')return
+ if(typeof b.price!=='string')throw Error('电价格式无效。')
+ const prices=b.price.trim().split(/[\s,，]+/)
+ if(![1,24].includes(prices.length)||prices.some(p=>!/^[-+]?\d+(\.\d+)?$/.test(p)||!Number.isFinite(+p)))throw Error('电价请填 1 个统一价格或 24 个分时价格，单位元/MWh。')
+ return prices.length===1?Array(24).fill(prices[0]):prices
+}
+function batchCostText(b){
+ const prices=batchPrices(b)
+ if(!prices)return '未填电价，仅计电量。'
+ const {amounts,sign}=batchValue(b)
+ const value=sum(amounts.map((amount,h)=>amount/10000*Number(prices[h])))
+ return (sign>0?'买入':'卖出')+'金额 '+value.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})+' 元'
+}
 function batchValue(b){
+ batchPrices(b)
  if(b.kind==='月度绿电交易')monthlyGreenScope(b)
  if(!kinds.includes(b.kind)||!directions(b.kind).includes(b.side))throw Error('请核对品种与方向。')
  const count=months[b.month][11]
@@ -255,8 +274,8 @@ function openBatch(i=-1,fromPreview=false){
  box.innerHTML='<section><h2>2027 年 '+(m+1)+' 月 · '+(b.posted?'已入账批次':b.cancelled?'已撤销批次':i<0?'新建批次':'修改批次')+'</h2><button class="end" onclick="el(&quot;batchDialog&quot;).close()">关闭</button></section>'+
  '<fieldset id="batchFields"><section><label>批次编号 <input id="bc" type="text" maxlength="80" style="width:175px;text-align:left"></label><label>品种 <select id="bk" onchange="kindChange(true)">'+options(currentKinds.includes(b.kind)?currentKinds:[b.kind,...currentKinds])+'</select></label><select aria-label="方向" id="bs"></select></section>'+
  '<section><label>起始日 <select id="bf">'+options(range(1,months[m][11]))+'</select></label><label>结束日 <select id="be">'+options(range(1,months[m][11]))+'</select></label><label id="orig">原合同号 <input type="text" id="bo" maxlength="100" style="width:165px"></label></section>'+
- '<label id="monthlyGreenLabel" hidden>月度绿电考核归属 <select id="monthlyGreenScope"><option value="月度">仅月度（90%）</option><option value="年度">年度和月度（75% 和 90%）</option></select></label><div class="note" id="scope"  role="status"></div><label id="capLabel" hidden>原合同初始可转额度（不扣本机已转出，交割范围每天一行，每行 24 个时段）<textarea id="cap" rows="3"></textarea></label><label id="curveLabel"  for="br"></label><textarea id="br" rows="3"></textarea></fieldset><div class="tools"><b id="batchResult" role="status"></b><button class="primary end" id="saveBatch" onclick="submitBatch()">保存草稿</button></div><div id="allocation"></div>'
- for(const [id,value] of Object.entries({bc:b.code,bk:b.kind,bf:b.start,be:b.end,bo:b.contract,br:b.raw,cap:b.limit||''}))el(id).value=value
+ '<label id="monthlyGreenLabel" hidden>月度绿电考核归属 <select id="monthlyGreenScope"><option value="月度">仅月度（90%）</option><option value="年度">年度和月度（75% 和 90%）</option></select></label><div class="note" id="scope"  role="status"></div><label id="capLabel" hidden>原合同初始可转额度（不扣本机已转出，交割范围每天一行，每行 24 个时段）<textarea id="cap" rows="3"></textarea></label><label id="curveLabel"  for="br"></label><textarea id="br" rows="3"></textarea><label for="bp">成交电价（元/MWh，选填）</label><textarea id="bp" rows="1" placeholder="统一价格或按 00–23 时填写 24 个价格，各交割日沿用。留空按缺价处理。"></textarea></fieldset><div class="tools"><b id="batchResult" role="status"></b><button class="primary end" id="saveBatch" onclick="submitBatch()">保存草稿</button></div><div id="allocation"></div>'
+ for(const [id,value] of Object.entries({bc:b.code,bk:b.kind,bf:b.start,be:b.end,bo:b.contract,br:b.raw,bp:b.price||'',cap:b.limit||''}))el(id).value=value
  el('monthlyGreenScope').value=i>=0&&b.kind==='月度绿电交易'?monthlyGreenScope(b):'月度'
  kindChange(false);el('bs').value=b.side||directions(b.kind)[0]
  el('batchFields').disabled=!!(b.cancelled||b.posted)
@@ -291,7 +310,7 @@ function kindChange(reset){
 }
 function formBatch(){
  const val=id=>el(id).value
- return {month:m,code:val('bc').trim(),kind:val('bk'),...(val('bk')==='月度绿电交易'?{period:val('monthlyGreenScope')}:{}),side:val('bs'),start:+val('bf'),end:+val('be'),contract:val('bk').includes('转让')?val('bo').trim():'',raw:val('br'),...(val('bs')==='转出'?{limit:val('cap')}:{}),cancelled:false}
+ return {month:m,code:val('bc').trim(),kind:val('bk'),...(val('bk')==='月度绿电交易'?{period:val('monthlyGreenScope')}:{}),side:val('bs'),start:+val('bf'),end:+val('be'),contract:val('bk').includes('转让')?val('bo').trim():'',raw:val('br'),...(val('bp')?.trim()?{price:val('bp').trim()}:{}),...(val('bs')==='转出'?{limit:val('cap')}:{}),cancelled:false}
 }
 function batchPreview(){
  const b=formBatch()
@@ -304,7 +323,7 @@ function batchPreview(){
    return
   }
   const {total,n,split,sign}=batchValue(b)
-  el('batchResult').textContent='净量 '+num(total)+'　·　'+n+' 天　·　'+n*24+' 个时段'
+  el('batchResult').textContent='净量 '+num(total)+'　·　'+n+' 天　·　'+n*24+' 个时段　·　'+batchCostText(b)
   el('allocation').innerHTML=grid('日期 日合计 '+range(0,24).map(i=>String(i).padStart(2,'0')).join(' '),range(0,n).map(j=>{
    const v=split.map(a=>sign*a[j]/10000)
    return '<tr>'+cell(b.start+j+' 日')+cell(sum(v))+v.map(x=>cell(x)).join('')+'</tr>'
@@ -371,6 +390,7 @@ function render(){
  const names=['月度签约','交易品种','每日缺口','24 点计划','缺口热力图']
  el('tabs').innerHTML=view>=5?'':names.map((s,i)=>'<button class="'+(i===view?'primary':'')+'" onclick="go('+i+',m,d)">'+s+'</button>').join('')
  el('pick').innerHTML=view<2||(view===6&&(!previewMode||previewMode===3||previewMode===5))?'全年 12 个月':'<select aria-label="月份" onchange="go(view,+this.value)">'+months.map((x,i)=>'<option value="'+i+'" '+(i===m?'selected':'')+'>'+x[0]+' 月</option>').join('')+'</select> '+(view===3||view===5?'<select aria-label="日期" onchange="go(view,m,+this.value)">'+range(months[m][10],months[m][11]).map((j,k)=>'<option value="'+j+'" '+(j===d?'selected':'')+'>'+(k+1)+' 日</option>').join('')+'</select>':'')
+ if(view===7){costView.show();return}
  topCards()
  if(view===5){if(globalThis.positions)positions.show();else hourly();return}
  if(view===6){

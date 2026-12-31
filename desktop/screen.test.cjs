@@ -50,7 +50,7 @@ async function verify(){
  })
  await new Promise(resolve=>sock.bind(42832,'127.0.0.1',resolve))
  try{
-  const exe=require('node:path').resolve(__dirname,'../dist/Dianheng-V1.0-win-x64.exe')
+  const exe=require('node:path').resolve(__dirname,'../dist/Dianheng-V1.1-win-x64.exe')
   const proc=require('node:child_process').spawn(exe,['--write-test',crypto.randomUUID()],{windowsHide:true})
   const [exit]=await require('node:events').once(proc,'exit')
   assert.equal(exit,0)

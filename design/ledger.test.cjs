@@ -47,6 +47,12 @@ readBatches()
 installLedger(buildLedger(reference,batchList))
 assert.equal(days[0][0][0],6)
 const posted=batchList[0]
+const priced={...posted,price:Array.from({length:24},(_,h)=>h-1).join(' ')}
+assert.equal(batchCostText(priced),'买入金额 7,812.00 元')
+assert.equal(buildLedger(reference,[priced]).sources[1][1].prices[1],'0')
+assert.equal(batchCostText({...posted,price:'350'}),'买入金额 260,400.00 元')
+assert.throws(()=>batchValue({...posted,price:'350 100'}))
+assert.throws(()=>batchValue({...posted,price:'abc'}))
 const offset=buildLedger(reference,[posted,{...posted,code:'B',side:'卖出'}])
 assert.equal(offset.sources[0].length,3)
 assert.equal(offset.sources[0][1].values[0],1)
