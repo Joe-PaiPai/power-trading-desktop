@@ -24,11 +24,11 @@ for(const file of ['ledger.js','import-annual.js','backup.js']){
 }
 for(const file of ['exceljs.min.js','ExcelJS-LICENSE.txt'])fs.copyFileSync('design/vendor/'+file,out+file)
 for(const file of ['theme.css','interactions.js','monthly.js','load.js','update.js'])fs.copyFileSync('desktop/'+file,out+file)
-// Optional private build asset. Bundle numeric values only, never the workbook.
-const privateFile='data/mechanism-2027.json'
-const curve=fs.existsSync(privateFile)?JSON.parse(read(privateFile)):null
-if(curve!==null&&(!Array.isArray(curve)||curve.length!==365||curve.some(row=>
- !Array.isArray(row)||row.length!==24||row.some(v=>!Number.isFinite(v)||v<0))))throw Error('机制电量须为 365 × 24 个有效非负数值')
-console.log(curve?'Private build: 8760 mechanism values embedded':'No private mechanism curve')
+// The supplied 2027 sheet has a constant hourly MWh value within each month.
+const hourly=JSON.parse(read('desktop/mechanism-2027.json'))
+if(!Array.isArray(hourly)||hourly.length!==12||hourly.some(v=>!Number.isFinite(v)||v<0))
+ throw Error('2027 年机制电量需要 12 个非负逐小时电量值')
+const curve=hourly.flatMap((v,i)=>Array.from({length:new Date(Date.UTC(2027,i+1,0)).getUTCDate()},()=>Array(24).fill(v)))
+console.log('2027 mechanism curve embedded:',curve.length*24,'hours')
 const script=read('desktop/bridge.js').replace('/* synthetic */',read('design/fixture.js'))
 fs.writeFileSync(out+'bridge.js',script+'\nglobalThis.fixedMechanism=window.testMode?Array.from({length:365},()=>Array(24).fill(2)):'+JSON.stringify(curve)+';\n')
