@@ -283,9 +283,24 @@ async function smoke(){
   check(el('dhNight').getAttribute('aria-pressed')==='true'&&el('dhDay').getAttribute('aria-pressed')==='false','night mode')
   check(el('dhMsg').textContent.includes('已发送'),'screen send: '+el('dhMsg').textContent)
   el('dhStop').click()
+  await el('dhSave').onclick()
+  const screen=chrome.webview.hostObjects.sync.screen
+  if(el('dhState').classList.contains('online')){
+   check(screen.Recall()==='127.0.0.1|'+el('dhKey').value,'verified pairing')
+   // A second challenge tells the loopback harness the UI accepted its response.
+   await el('dhRetry').onclick()
+  }else{
+   check(!screen.Recall(),'offline pairing blocked')
+   screen.Remember('127.0.0.1',el('dhKey').value)
+  }
   el('dhClose').click()
   await checkLayouts(check)
   await testMonthly(check)
+ }else{
+  check(el('dhIp').value==='127.0.0.1'&&el('dhKey').value==='ab'.repeat(32),'recalled device')
+  check(el('dhMsg').textContent==='未启动','sync remains manual')
+  el('dhForget').click()
+  check(!chrome.webview.hostObjects.sync.screen.Recall()&&!el('dhKey').value,'forget device')
  }
  for(let i=0;i<7;i++)go(i)
  check(!tabs.textContent.includes('Excel'),'import disabled')

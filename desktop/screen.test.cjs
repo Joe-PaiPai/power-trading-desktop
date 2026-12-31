@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict')
-const {dayIndex,parseCalendar,calendar,appearance,importKey,encrypt}=require('./screen.js')
+const {challenge,verifyReply,dayIndex,parseCalendar,calendar,appearance,importKey,encrypt}=require('./screen.js')
 assert.throws(()=>appearance(2,0))
 assert.deepEqual([...Buffer.from(appearance(1,1999))],[68,72,49,3,1,0,0,0,231,3,1])
 const head='date,start,end,item,target,tag\n'
@@ -23,6 +23,13 @@ function unpack(buf,key){
 }
 async function verify(){
  const key=Buffer.alloc(32,0xab)
+ const testKey=await importKey(key.toString('hex')),q=challenge()
+ const reply=Buffer.concat([q,Buffer.of(1)])
+ reply[3]=5
+ const wire=await encrypt(testKey,reply)
+ assert.equal(await verifyReply(testKey,q,wire),1)
+ await assert.rejects(verifyReply(testKey,challenge(),wire))
+ await assert.rejects(verifyReply(testKey,q,wire.slice(0,-4)))
  const encoded=Buffer.from(await encrypt(await importKey(key.toString('hex')),data),'base64')
  assert.deepEqual(unpack(encoded,key),data)
  encoded[19]^=1
@@ -31,13 +38,23 @@ async function verify(){
  if(!process.argv.includes('--loopback'))return
  const sock=require('node:dgram').createSocket('udp4')
  const packets=[]
- sock.on('message',b=>packets.push(unpack(b,key)))
+ let probes=0
+ sock.on('message',async (b,peer)=>{
+  const frame=unpack(b,key)
+  if(frame[3]!==4){packets.push(frame);return}
+  probes++
+  assert.equal(frame.length,24)
+  frame[3]=5
+  const response=await encrypt(testKey,Buffer.concat([frame,Buffer.of(0)]))
+  sock.send(Buffer.from(response,'base64'),peer.port,peer.address)
+ })
  await new Promise(resolve=>sock.bind(42832,'127.0.0.1',resolve))
  try{
   const exe=require('node:path').resolve(__dirname,'../dist/Dianheng-V1.0-win-x64.exe')
   const proc=require('node:child_process').spawn(exe,['--write-test',crypto.randomUUID()],{windowsHide:true})
   const [exit]=await require('node:events').once(proc,'exit')
   assert.equal(exit,0)
+  assert.equal(probes,2)
   assert.equal(packets.length,10)
   const modes=packets.filter(b=>b[3]===3)
   assert.deepEqual(modes.map(b=>b[10]),[1,0])

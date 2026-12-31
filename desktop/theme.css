@@ -148,3 +148,9 @@ dialog:has(#loadHeading){scroll-padding-bottom:64px}
 .dhModes button[aria-pressed=true]{outline:2px solid #008573;outline-offset:2px}
 .dhModes button:focus-visible{box-shadow:0 0 0 6px #96d6cb}
 #dhModeMsg{font-size:12px;line-height:1.6;color:#496369}
+
+.dhConnect{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 6px}
+#dhState{font-size:13px;color:#496369;line-height:1.6}
+#dhState.online{color:#006b59}
+#dhState.online::before,button.dhOnline::before{content:"";display:inline-block;width:8px;height:8px;background:#008573;border-radius:50%;margin-right:6px}
+#dhForget[hidden]{display:none}

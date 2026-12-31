@@ -70,9 +70,21 @@ const DeskScreen=(()=>{
  }
  async function importKey(hex){
   if(!/^[0-9a-f]{64}$/i.test(hex))throw Error('配对码应为 64 位十六进制字符')
-  return crypto.subtle.importKey('raw',Uint8Array.from(hex.match(/../g),s=>parseInt(s,16)),'AES-GCM',false,['encrypt'])
+  return crypto.subtle.importKey('raw',Uint8Array.from(hex.match(/../g),s=>parseInt(s,16)),'AES-GCM',false,['encrypt','decrypt'])
  }
- return {dayIndex,parseCalendar,calendar,appearance,daily,encrypt,importKey}
+ function challenge(){
+  const bytes=new Uint8Array(packet(4,24,Date.now()).buffer)
+  crypto.getRandomValues(bytes.subarray(8))
+  return bytes
+ }
+ async function verifyReply(key,query,base64){
+  const data=Uint8Array.from(atob(base64),c=>c.charCodeAt(0))
+  if(data.length!==53)throw Error('回复长度错误')
+  const plain=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12)},key,data.slice(12)))
+  if(!query.every((v,i)=>plain[i]===(i===3?5:v))||plain[24]>1)throw Error('回复不匹配')
+  return plain[24]
+ }
+ return {challenge,verifyReply,dayIndex,parseCalendar,calendar,appearance,daily,encrypt,importKey}
 })()
 if(typeof module!=='undefined')module.exports=DeskScreen
 else (()=>{
@@ -83,6 +95,8 @@ else (()=>{
  box.innerHTML='<section><h2>ESP32 桌屏</h2><button class="end" id="dhClose">关闭</button></section>'+
  '<label>开发板局域网 IPv4 <input id="dhIp" placeholder="192.168.1.25" style="width:155px"></label><p><label>交割起日 <input type="date" style="width:165px" id="dhDate" min="2027-01-01" max="2027-12-31"></label>　连续最多 7 天</p>'+
  '<label>配对码 <input type="password" autocomplete="off" style="width:180px" id="dhKey"></label> <button id="dhGen">生成并复制</button> <button id="dhShow">显示</button>'+
+ '<div class="dhConnect"><button id="dhSave" class="primary">连接并记住</button><button id="dhRetry">检测连接</button><button id="dhForget" hidden>忘记设备</button></div>'+
+ '<div id="dhState" role="status">记住后随电衡启动自动连接，仅保存在本机 Windows 账户。</div>'+
  '<div class="dhModes" role="group" aria-label="桌屏显示模式"><strong>桌屏显示</strong>'+
  '<button id="dhDay" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>白天</button>'+
  '<button id="dhNight" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/></svg>黑夜</button></div>'+
@@ -95,6 +109,7 @@ else (()=>{
  button.onclick=()=>{
   if(!el('dhDate').value)el('dhDate').value=new Date(Date.UTC(2027,0,d+1)).toISOString().slice(0,10)
   box.showModal()
+  if(remembered&&retry)connect()
  }
  function hideKey(){el('dhKey').type='password';el('dhShow').textContent='显示'}
  el('dhShow').onclick=()=>{
@@ -131,15 +146,98 @@ else (()=>{
    chrome.webview.hostObjects.sync.screen.Send(ip,payload)
    modes.forEach(item=>item.setAttribute('aria-pressed',String(item===b)))
    status.textContent='已发送'+b.textContent+'模式，请在桌屏确认。'
+   if(remembered)connect()
   }catch(e){
    if(id===request)status.textContent='发送失败，请核对局域网地址和 64 位配对码。'
   }
  })
+ const link=chrome.webview.hostObjects.sync.screen,state=el('dhState')
+ let generation=0,retry,remembered=false
+ function showState(text,online=false){
+  state.textContent=text
+  state.classList.toggle('online',online)
+  button.title=text
+  button.classList.toggle('dhOnline',online)
+  if(!online&&el('dhModeMsg').textContent.startsWith('桌屏当前'))resetMode()
+ }
+ function cancelCheck(){
+  generation++
+  clearTimeout(retry);retry=null
+  link.CancelProbe()
+ }
+ function changedDevice(){
+  stop();resetMode();cancelCheck();remembered=false
+  showState('请点「连接并记住」保存当前设备。')
+ }
+ async function connect(save=false){
+  cancelCheck()
+  const id=generation,ip=el('dhIp').value.trim(),hex=el('dhKey').value.trim()
+  if(!ip||!/^[a-f0-9]{64}$/i.test(hex)){
+   showState('请填写局域网 IPv4 和原来的 64 位配对码。')
+   return
+  }
+  if(!state.classList.contains('online'))showState('正在检测桌屏…')
+  const query=DeskScreen.challenge(),modeRequest=request
+  let sent=false
+  try{
+   const key=await DeskScreen.importKey(hex)
+   const payload=await DeskScreen.encrypt(key,query)
+   if(id!==generation)return
+   link.Probe(ip,payload)
+   sent=true
+   for(let i=0;i<20;i++){
+    await new Promise(resolve=>setTimeout(resolve,100))
+    if(id!==generation)return
+    const reply=link.Poll()
+    if(!reply)continue
+    let mode
+    try{mode=await DeskScreen.verifyReply(key,query,reply)}catch{continue}
+    if(id!==generation)return
+    if(modeRequest===request){
+     modes.forEach((item,i)=>item.setAttribute('aria-pressed',String(i===mode)))
+     el('dhModeMsg').textContent='桌屏当前为'+modes[mode].textContent+'模式'
+    }
+    if(save){
+     try{link.Remember(ip,hex);remembered=true;el('dhForget').hidden=false}
+     catch{showState('桌屏在线 · 保存失败，请检查本机目录权限。',true);return}
+    }
+    showState('桌屏在线 · '+(remembered?'已记住 · 启动时自动连接':'仅本次连接'),true)
+    return
+   }
+   throw Error('timeout')
+  }catch{
+   if(id===generation)showState(sent?'未收到回复，请检查网络、地址和配对码。'+(remembered?'将自动重试。':''):'无法连接，请核对局域网 IPv4。')
+  }finally{
+   if(id===generation){
+    link.CancelProbe()
+    if(remembered)retry=setTimeout(()=>connect(),15000)
+   }
+  }
+ }
+ el('dhSave').onclick=()=>connect(true)
+ el('dhRetry').onclick=()=>connect()
+ el('dhForget').onclick=()=>{
+  changedDevice()
+  hideKey()
+  el('dhKey').value=el('dhIp').value=''
+  try{link.Forget();el('dhForget').hidden=true;showState('已忘记本机设备，自动连接已关闭。')}
+  catch{showState('删除失败，请检查本机目录权限。')}
+ }
+ try{
+  const saved=link.Recall()
+  if(saved){
+   el('dhForget').hidden=false
+   const [ip,hex]=saved.split('|')
+   el('dhIp').value=ip
+   el('dhKey').value=hex
+   remembered=true
+   connect()
+  }
+ }catch{el('dhForget').hidden=false;showState('无法读取设备，请重新配对或忘记设备。')}
  el('dhDate').oninput=stop
- for(const id of ['dhKey','dhIp'])el(id).oninput=()=>{stop();resetMode()}
+ for(const id of ['dhKey','dhIp'])el(id).oninput=changedDevice
  el('dhGen').onclick=async()=>{
-  stop()
-  resetMode()
+  changedDevice()
   hideKey()
   const hex=Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('')
   el('dhKey').value=hex
